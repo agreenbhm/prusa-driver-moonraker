@@ -243,6 +243,21 @@ func TestAPrintFirstSeenWithoutTotalDurationGetsADifferentIDFromAReconnect(t *te
 	}
 }
 
+func TestAnUnusableTotalDurationIsTreatedAsNone(t *testing.T) {
+	t.Parallel()
+
+	now := time.Unix(0, 0)
+	bare := jobIDOf((&reader{}).patchesFrom(printingOf("bracket.gcode", ``, t), 1000.25, now))
+
+	for _, duration := range []string{`, "total_duration": null`, `, "total_duration": -50`} {
+		got := jobIDOf((&reader{}).patchesFrom(printingOf("bracket.gcode", duration, t), 1000.25, now))
+
+		if bare == "" || got != bare {
+			t.Errorf("%s gave id %q, and no duration gives %q", duration, got, bare)
+		}
+	}
+}
+
 func TestAnotherFileIsAnotherPrint(t *testing.T) {
 	t.Parallel()
 

@@ -95,10 +95,11 @@ const roundingUnit = 100
 // mid-print derives the same id from a fresh reading. It is held for the life
 // of the print.
 //
-// When either value is missing the moment falls back to the driver's own clock
-// minus total_duration, rounded to the minute. That id can differ from the one
-// a reconnect makes. A pause has not been measured: whether total_duration
-// keeps counting through one is not known.
+// When either value is missing, or total_duration is null or negative, the
+// moment falls back to the driver's own clock minus total_duration, rounded to
+// the minute. That id can differ from the one a reconnect makes. A pause has
+// not been measured: whether total_duration keeps counting through one is not
+// known.
 type prints struct {
 	// id is the print on the bed now, empty when nothing is printing.
 	id string
@@ -336,14 +337,16 @@ func (p *prints) appendJob(
 // the two from colliding.
 func jobStart(stats map[string]json.RawMessage, eventTime float64, now time.Time) string {
 	var running float64
-	known := json.Unmarshal(stats["total_duration"], &running) == nil
+
+	var reported *float64
+
+	known := json.Unmarshal(stats["total_duration"], &reported) == nil && reported != nil && *reported >= 0
+	if known {
+		running = *reported
+	}
 
 	if eventTime > 0 && known {
 		return "klipper:" + strconv.FormatInt(int64(math.Round(eventTime-running)), 10)
-	}
-
-	if !known {
-		running = 0
 	}
 
 	return "wall:" + now.Add(-time.Duration(running*float64(time.Second))).
