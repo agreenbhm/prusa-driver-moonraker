@@ -32,6 +32,7 @@
     DEFAULT_CONNECTOR,
     cleanAddress,
     endpointWrite,
+    hasCredentials,
     looksLikeAddress,
     nameFromAddress,
     validName,
@@ -123,7 +124,11 @@
 
   const addressError = $derived(
     showErrors && !looksLikeAddress(form.address)
-      ? t('machines.address.invalid')
+      ? t(
+          hasCredentials(form.address)
+            ? 'machines.address.credentials'
+            : 'machines.address.invalid',
+        )
       : undefined,
   );
   const nameError = $derived(

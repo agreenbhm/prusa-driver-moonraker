@@ -21,10 +21,26 @@ const MAX_NAME = 63;
 /** The address as the driver reads it: trimmed, with no spaces inside. */
 export const cleanAddress = (typed: string): string => typed.trim();
 
+/**
+ * Whether the address names a user or a password before the host. The
+ * websocket client refuses such an address, and the server logs and returns
+ * the address as written.
+ */
+export const hasCredentials = (typed: string): boolean => {
+  const address = cleanAddress(typed);
+  const start = address.indexOf('://');
+  const rest = start === -1 ? address : address.slice(start + 3);
+  const authority = rest.split(/[/?#]/, 1)[0] ?? '';
+
+  return authority.includes('@');
+};
+
 /** Whether the text can be an address: a host, host:port, or an http(s)/ws(s) URL. */
 export const looksLikeAddress = (typed: string): boolean => {
   const address = cleanAddress(typed);
-  if (address === '' || /\s/.test(address)) return false;
+  if (address === '' || /\s/.test(address) || hasCredentials(address)) {
+    return false;
+  }
   if (address.includes('://')) {
     try {
       const url = new URL(address);

@@ -74,6 +74,7 @@
   "machines.address.label": "Address",
   "machines.address.help": "A host name or IP address, with a port if it is not 7125. A URL works too.",
   "machines.address.invalid": "Enter a host, host:port or a URL.",
+  "machines.address.credentials": "The address can't contain a user name or password. A Moonraker that needs one is not supported yet.",
 
   "machines.details.title": "Name the printer",
   "machines.details.address": "Address: {address}",

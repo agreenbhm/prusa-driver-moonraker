@@ -9,6 +9,10 @@ refusal. Name the route and the setting key, never a function or a file.
 
 ## 0.1.1 - unreleased
 
+### Changed
+
+- Moonraker: Add printer refuses an address that has a user name or password, such as `http://user:password@host`, and says so. Such an address never connected, and the server logged and returned it as written.
+
 ### Fixed
 
 - Moonraker: the server reconnects to a printer after Klipper restarts, and its readings update again. Before, the printer stayed connected but its temperatures and state stopped updating.
