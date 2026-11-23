@@ -11,8 +11,9 @@ import (
 	"github.com/prusa3d/prusa-connect/sdk/connectorapi"
 )
 
-// Klipper restarts by dropping the connection, so the hang-up is the answer.
-func TestARestartThatDropsTheConnectionIsSuccess(t *testing.T) {
+// Moonraker answers a restart, and the session then ends when Klippy
+// disconnects.
+func TestARestartIsSuccess(t *testing.T) {
 	t.Parallel()
 
 	cases := map[connectorapi.Capability]string{

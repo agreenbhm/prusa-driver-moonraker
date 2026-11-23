@@ -24,6 +24,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -224,6 +225,10 @@ type Host struct {
 type link struct {
 	conn *websocket.Conn
 
+	// stale is set when Klippy disconnects. Moonraker then drops the client's
+	// subscriptions and sends it no more updates until it subscribes again.
+	stale atomic.Bool
+
 	mu sync.Mutex
 }
 
@@ -371,6 +376,10 @@ func (h *Host) Push(status map[string]map[string]any) {
 	}
 
 	for _, held := range open {
+		if held.stale.Load() {
+			continue
+		}
+
 		_ = held.write(frame)
 	}
 }
@@ -413,8 +422,14 @@ func (h *Host) serve(w http.ResponseWriter, r *http.Request) {
 
 		h.record(request.Method, request.Params)
 
+		if request.Method == methodObjectsSubscribe {
+			open.stale.Store(false)
+		}
+
 		if h.restarts(request.Method) {
-			return
+			h.klippyDisconnects(*request.ID, open)
+
+			continue
 		}
 
 		if h.isSilenced(request.Method) {
@@ -527,9 +542,8 @@ func (h *Host) recordFilename(params json.RawMessage) {
 	h.filenames = append(h.filenames, sent.Filename)
 }
 
-// restarts reports whether the call restarts Klipper and is not refused. Such a
-// call is never answered. The connection closes and the held webhooks state
-// returns to ready, as it does when the machine comes back.
+// restarts reports whether the call restarts Klipper and is not refused. The
+// held webhooks state returns to ready, as it does when the machine comes back.
 func (h *Host) restarts(method string) bool {
 	if method != methodPrinterRestart && method != methodFirmwareRestart {
 		return false
@@ -549,6 +563,25 @@ func (h *Host) restarts(method string) bool {
 	h.status["webhooks"]["state"] = "ready"
 
 	return true
+}
+
+// klippyDisconnects answers a restart the way Moonraker does. It says ok, then
+// tells every client that Klippy disconnected, and the websocket stays open.
+// Each client's subscriptions are gone from that moment.
+func (h *Host) klippyDisconnects(id uint64, asker *link) {
+	h.mu.Lock()
+	open := slices.Clone(h.conns)
+	h.mu.Unlock()
+
+	for _, held := range open {
+		held.stale.Store(true)
+	}
+
+	_ = asker.write(resultFrame(id, "ok"))
+
+	for _, held := range open {
+		_ = held.write(map[string]any{"jsonrpc": jsonrpcVersion, "method": "notify_klippy_disconnected"})
+	}
 }
 
 // recordScript keeps the gcode line one call carried, so a case can read the

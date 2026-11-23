@@ -503,7 +503,8 @@ func (s *Session) Do(ctx context.Context, cmd connectorapi.Command) (connectorap
 		if sent && isJog(cmd.Verb) {
 			s.restoreJog()
 		}
-		// Klipper restarts by hanging up, so the lost connection is the answer.
+		// Klippy's disconnect ends this session, which can happen before the
+		// reply to a restart is read. The ended session is the answer.
 		if restarts(cmd.Verb) && errors.Is(err, ErrSessionEnded) {
 			return connectorapi.Result{OK: true}, nil
 		}
@@ -918,6 +919,8 @@ func (s *Session) dispatch(data []byte) {
 	}
 
 	switch frame.Method {
+	case notifyKlippyDisconnected:
+		s.hangUp()
 	case notifyStatusUpdate:
 		s.update(frame.Params)
 	case notifyFilelistChanged:
