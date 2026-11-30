@@ -111,6 +111,9 @@ func TestAnUnknownSpoolIsRefused(t *testing.T) {
 
 func TestSetActiveSpoolPushesTheNotification(t *testing.T) {
 	r := start(t, withSpoolman(0, 0))
+	// A reply confirms the simulator has registered the connection before it
+	// broadcasts a notification.
+	r.ok("printer.info", nil, nil)
 
 	r.host.SetActiveSpool(108)
 
