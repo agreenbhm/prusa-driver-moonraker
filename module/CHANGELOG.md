@@ -7,6 +7,12 @@ Write the entry in the same change as the code. One bullet per behaviour a
 person outside this repository can observe: a route, a setting, a screen, a
 refusal. Name the route and the setting key, never a function or a file.
 
+## 0.1.2 - unreleased
+
+### Changed
+
+- Moonraker: built and tested against Prusa Connect v0.1.0-beta.3, up from a commit before beta.2. The settings page now uses the same Svelte version as the server's component library.
+
 ## 0.1.1 - 2026-11-29
 
 ### Added
