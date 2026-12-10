@@ -13,6 +13,10 @@ refusal. Name the route and the setting key, never a function or a file.
 
 - Moonraker: the module now installs from Settings, Extensions. 0.1.0-beta.3.b1 was refused because the server's installer could not read its version.
 
+### Security
+
+- Moonraker: built with Go 1.26.12 and golang.org/x/net 0.64.0, which fix GO-2026-7037, GO-2026-7039, GO-2026-7049, GO-2026-7051 and GO-2026-7052 in net/http and mime/multipart.
+
 ## 0.1.0-beta.3.b1 - 2026-12-10
 
 ### Changed
