@@ -7,6 +7,12 @@ Write the entry in the same change as the code. One bullet per behaviour a
 person outside this repository can observe: a route, a setting, a screen, a
 refusal. Name the route and the setting key, never a function or a file.
 
+## 0.1.0-beta3 - 2026-12-10
+
+### Fixed
+
+- Moonraker: the module now installs from Settings, Extensions. 0.1.0-beta.3.b1 was refused because the server's installer could not read its version.
+
 ## 0.1.0-beta.3.b1 - 2026-12-10
 
 ### Changed

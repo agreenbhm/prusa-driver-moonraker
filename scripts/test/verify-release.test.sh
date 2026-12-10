@@ -88,6 +88,16 @@ assert_contains "version mode marks a stable version" "$out" "prerelease=false"
 assert_fails "version mode rejects build metadata" run version 1.2.3+x
 assert_fails "version mode rejects a leading v" run version v1.2.3
 
+# The core's module installer reads only a stability and one number as the
+# prerelease, so a version it cannot read fails here and not at install.
+for good in 0.1.0-beta3 0.1.0-beta.3 1.2.0-rc-2 1.2.0-alpha 1.2.0-dev1 1.2.0-RC1; do
+	out=$(run version "$good" 2>&1) || fail "version mode accepts $good, which the core reads: $out"
+	pass "version mode accepts $good"
+done
+for bad in 0.1.0-beta.3.b1 0.1.0-beta.3_b1 1.2.0-preview1 1.2.0-x.y 1.2.0-beta3a; do
+	assert_fails "version mode rejects $bad, which the core cannot read" run version "$bad"
+done
+
 set_fixture 0.2.0 "0.2.0 - 2026-12-01"
 (cd "$repo" && git checkout --quiet -b side && git commit --allow-empty -m "feat: side" --quiet)
 assert_fails "a tag commit that is not an ancestor of main fails" run tag v0.2.0

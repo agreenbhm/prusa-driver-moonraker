@@ -6,10 +6,13 @@
 # On success it prints "version=<version>" and "prerelease=true|false" and exits
 # 0. On failure it prints a reason to stderr and exits 1. A usage error exits 2.
 #
-# A tag is vMAJOR.MINOR.PATCH, or that followed by a hyphen and a prerelease of
-# letters, digits, dots and hyphens that has no empty segment and does not end
-# in a hyphen. Build metadata (+) is rejected, because a Docker tag cannot carry
-# it, and so a hyphen always means a prerelease.
+# A tag is vMAJOR.MINOR.PATCH, or that followed by a hyphen, a stability (dev,
+# alpha, a, beta, b, rc or RC) and an optional number, with an optional dot or
+# hyphen before the number: v1.2.0-beta2, v1.2.0-rc.1. That is what the core's
+# module installer reads (sdk/manifest ParseRelease); it rejects a version such
+# as 1.2.0-beta.3.b1 that SemVer allows, so the module would fail to install.
+# Build metadata (+) is rejected, because a Docker tag cannot carry it, and so a
+# hyphen always means a prerelease.
 #
 # Env overrides, for tests:
 #   MODULE_YAML  the manifest, default module/module.yaml
@@ -40,11 +43,8 @@ check_files() {
 }
 
 check_version() {
-	printf '%s\n' "$1" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$' ||
-		die "'$1' is not a release version: use MAJOR.MINOR.PATCH or add -PRERELEASE, with no build metadata"
-	case $1 in
-	*-) die "'$1' is not a release version: a prerelease cannot end in a hyphen" ;;
-	esac
+	printf '%s\n' "$1" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-(dev|alpha|a|beta|b|rc|RC)([.-]?[0-9]+)?)?$' ||
+		die "'$1' is not a release version: use MAJOR.MINOR.PATCH, or add a prerelease such as -beta2 or -rc.1 (dev, alpha, beta or rc and an optional number), with no build metadata"
 }
 
 prerelease_of() {
