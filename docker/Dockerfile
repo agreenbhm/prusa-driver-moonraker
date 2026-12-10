@@ -9,7 +9,7 @@
 # Build:  docker buildx build --load -f docker/Dockerfile -t moonraker-server .
 # Go toolchain version, kept in step with the `go` directive in go.mod.
 # `scripts/check-go-version.sh` enforces it.
-ARG GO_VERSION=1.26.11
+ARG GO_VERSION=1.26.12
 
 # The component library and the client SDK, built once for the two stages
 # below: the core's own application and the bundled extensions both read them
@@ -125,7 +125,7 @@ RUN mkdir -p /ui/prusa-connect && cp -a /app/packages /ui/prusa-connect/packages
 COPY module /ui/module
 RUN cd /ui/module/ui && pnpm install --frozen-lockfile && pnpm run build && test -f dist/ui/index.js
 
-FROM --platform=$BUILDPLATFORM golang:${GO_VERSION}-trixie@sha256:fa340cb59ebeb1d53ac1cccfc334201d938fe5f3458003cccb767096d8e032b8 AS builder
+FROM --platform=$BUILDPLATFORM golang:${GO_VERSION}-trixie@sha256:a4e5273a163a48d467ecdf092c9c56e64c3c5d239912fd283b6185c7876da915 AS builder
 
 # No apt step. The image built with a C toolchain and the SQLite headers while
 # a cgo-only driver was linked. Nothing reaches that driver now, so the build is
@@ -192,6 +192,7 @@ ARG DOCS_URL=https://beta.prusa3d.com/connect-local/docs/{version}/
 # for linux/arm/v7, and GOARM takes the number alone. Empty on amd64 and arm64,
 # where Go ignores GOARM.
 ARG TARGETOS TARGETARCH TARGETVARIANT
+
 # This module's driver, beside the core. The composed build reads
 # /driver/prusa-connect as the core, so that is a link to the core at /app.
 COPY go.mod go.sum doc.go build.yaml /driver/
