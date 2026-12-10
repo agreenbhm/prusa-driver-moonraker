@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# upstream-sha256: 89ebdbe2bedc6bebeef4e31fe52de51346c0468d9f8952646a5c922a073372cf
+# upstream-sha256: f47d4cb2b923e53cf2b90d5b979972de6c42339244e298d107907042d5ca14f1
 # The Prusa Connect server with the Moonraker driver. This is a maintained copy of
 # the core's docker/server/Dockerfile. Its context is the repository root, so
 # the core is read from prusa-connect/. scripts/check-dockerfile-sync.sh keeps
@@ -77,6 +77,8 @@ RUN cd frontend && pnpm install --frozen-lockfile && pnpm run build && test -f d
 FROM packages-builder AS extensions-builder
 COPY prusa-connect/extensions/fleet-stats ./extensions/fleet-stats
 RUN cd extensions/fleet-stats/ui && pnpm install --frozen-lockfile && pnpm run build && test -f dist/ui/index.js
+COPY prusa-connect/extensions/easyprint ./extensions/easyprint
+RUN cd extensions/easyprint/ui && pnpm install --frozen-lockfile && pnpm run build && test -f dist/ui/index.js
 COPY prusa-connect/extensions/parts ./extensions/parts
 RUN cd extensions/parts/client && pnpm install --frozen-lockfile && pnpm run build && \
     cd ../ui && pnpm install --frozen-lockfile && pnpm run build && test -f dist/ui/index.js
@@ -91,6 +93,12 @@ RUN cd extensions/server-slicing/client && pnpm install --frozen-lockfile && pnp
     cd ../ui && pnpm install --frozen-lockfile && pnpm run build && test -f dist/ui/index.js
 COPY prusa-connect/extensions/materials ./extensions/materials
 RUN cd extensions/materials/client && pnpm install --frozen-lockfile && pnpm run build && \
+    cd ../ui && pnpm install --frozen-lockfile && pnpm run build && test -f dist/ui/index.js
+COPY prusa-connect/extensions/buddy3d-camera ./extensions/buddy3d-camera
+RUN cd extensions/buddy3d-camera/client && pnpm install --frozen-lockfile && pnpm run build && \
+    cd ../ui && pnpm install --frozen-lockfile && pnpm run build && test -f dist/ui/index.js
+COPY prusa-connect/extensions/simple-queue ./extensions/simple-queue
+RUN cd extensions/simple-queue/client && pnpm install --frozen-lockfile && pnpm run build && \
     cd ../ui && pnpm install --frozen-lockfile && pnpm run build && test -f dist/ui/index.js
 
 # Build Go server (matches Makefile: go build -o bin/server ./cmd/prusa-connect)
@@ -237,6 +245,19 @@ RUN export GOOS="$TARGETOS" GOARCH="$TARGETARCH" GOARM="${TARGETVARIANT#v}" && \
     BINARY="/tmp/materials_$(go env GOOS)_$(go env GOARCH)" && \
     CGO_ENABLED=0 go -C extensions/materials build -o "$BINARY" . && \
     sh extensions/scripts/pack-release.sh extensions/materials/ui/dist "$BINARY" /opt/modules/materials
+# The print queue release, laid out the same way.
+COPY --from=extensions-builder /app/extensions/simple-queue/ui/dist ./extensions/simple-queue/ui/dist
+RUN export GOOS="$TARGETOS" GOARCH="$TARGETARCH" GOARM="${TARGETVARIANT#v}" && \
+    BINARY="/tmp/simple-queue_$(go env GOOS)_$(go env GOARCH)" && \
+    CGO_ENABLED=0 go -C extensions/simple-queue build -o "$BINARY" . && \
+    sh extensions/scripts/pack-release.sh extensions/simple-queue/ui/dist "$BINARY" /opt/modules/simple-queue
+
+# The Buddy3D camera release, laid out the same way.
+COPY --from=extensions-builder /app/extensions/buddy3d-camera/ui/dist ./extensions/buddy3d-camera/ui/dist
+RUN export GOOS="$TARGETOS" GOARCH="$TARGETARCH" GOARM="${TARGETVARIANT#v}" && \
+    BINARY="/tmp/buddy3d-camera_$(go env GOOS)_$(go env GOARCH)" && \
+    CGO_ENABLED=0 go -C extensions/buddy3d-camera build -o "$BINARY" . && \
+    sh extensions/scripts/pack-release.sh extensions/buddy3d-camera/ui/dist "$BINARY" /opt/modules/buddy3d-camera
 
 # The Fractal release. It has no web page, so its bundle is the manifest and
 # the route document alone. Its NATS dependencies are not the core's, so this
@@ -265,12 +286,15 @@ COPY --from=builder /prusa_connect /prusa_connect
 # offers each, and switching one on installs a copy into `core.modules`. Owned
 # by root, readable by the runtime user, because nothing writes here.
 COPY --from=extensions-builder /app/extensions/fleet-stats/ui/dist /opt/modules/fleet-stats
+COPY --from=extensions-builder /app/extensions/easyprint/ui/dist /opt/modules/easyprint
 COPY --from=builder /opt/modules/parts /opt/modules/parts
 COPY --from=builder /opt/modules/buddy-debug-logs /opt/modules/buddy-debug-logs
 COPY --from=builder /opt/modules/threemf /opt/modules/threemf
 COPY --from=builder /opt/modules/server-slicing /opt/modules/server-slicing
 COPY --from=builder /opt/modules/materials /opt/modules/materials
+COPY --from=builder /opt/modules/buddy3d-camera /opt/modules/buddy3d-camera
 COPY --from=builder /opt/modules/fractal /opt/modules/fractal
+COPY --from=builder /opt/modules/simple-queue /opt/modules/simple-queue
 COPY --from=moonraker-ui /ui/module/ui/dist /opt/modules/moonraker
 
 # The root certificates the server verifies an https peer against: the module
