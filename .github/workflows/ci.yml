@@ -14,6 +14,8 @@ on:
     # Weekly, so a new advisory is found when nothing else changed.
     - cron: '30 6 * * 1'
   workflow_call:
+  workflow_dispatch:
+
 
 # A pull request keeps only its newest run. Every other event gets a group that
 # includes the run id, so a pending run is never discarded. A call from the
