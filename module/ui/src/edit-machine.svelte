@@ -24,6 +24,7 @@
   import { rolesChanged, rolesOf, updateBody, withRoles } from './endpoint';
   import type { RoleKey, RoleValues } from './endpoint';
   import { heldHost } from './host';
+  import ImportCameras from './import-cameras.svelte';
   import {
     detectedOf,
     deviceOf,
@@ -246,6 +247,8 @@
         </div>
       </fieldset>
     {/each}
+
+    <ImportCameras machine={machine.name} {device} />
 
     <nav
       aria-label={t('machines.mapping.nav')}

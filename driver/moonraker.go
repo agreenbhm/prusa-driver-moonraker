@@ -192,6 +192,11 @@ func doc() extension.Doc {
 				Type:    extension.OptionString,
 				Summary: "Comma-separated fan objects to report as well.",
 			},
+			{
+				Key:     optionWebcamBase,
+				Type:    extension.OptionURL,
+				Summary: "The http(s) origin a relative webcam address resolves against. Empty is the Moonraker host's default web port.",
+			},
 		},
 	}
 }
@@ -371,6 +376,7 @@ func (d *Driver) Connect(
 	session.paths = &d.paths
 	session.unit = unitOf(endpoint)
 	session.options = roleOptionsOf(endpoint.Options)
+	session.webcamBase = webcamBase(endpoint.Address, base, endpoint.Options[optionWebcamBase])
 
 	resolved, err := session.handshake(ctx, d.Baseline().Intersect(profile))
 	if err != nil {

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -139,6 +140,9 @@ type Session struct {
 	upload  *http.Client
 	apiKey  string
 	sending atomic.Bool
+
+	// webcamBase is the origin a relative webcam address is read against.
+	webcamBase *url.URL
 
 	// reader gives each Klipper print an id, which the machine does not, and
 	// remembers which head prints. See telemetry.go.
@@ -295,6 +299,11 @@ func (s *Session) handshake(ctx context.Context, offered connectorapi.Set) (conn
 		return nil, err
 	}
 
+	webcams, err := s.readWebcams(ctx)
+	if err != nil {
+		return nil, err
+	}
+
 	var opening statusReply
 	if err = s.callSync(ctx, methodObjectsSubscribe, objectsParam(s.asked), &opening); err != nil {
 		return nil, err
@@ -313,7 +322,7 @@ func (s *Session) handshake(ctx context.Context, offered connectorapi.Set) (conn
 	s.first = append(s.first, toolPatches(dumped, extruders)...)
 	s.first = append(s.first, buildVolumePatches(dumped)...)
 	s.first = append(s.first, opened...)
-	s.first = append(s.first, s.roles.unresolvedPatch(), s.roles.detectedPatch())
+	s.first = append(s.first, s.roles.unresolvedPatch(), s.roles.detectedPatch(), s.webcamsStatePatch(webcams))
 	// The host cannot read until Connect returns. Keep the opening snapshot and
 	// the normal live backlog even when the sweep exceeds the usual buffer.
 	s.patches = make(chan connectorapi.StatePatch, len(s.first)+patchBacklog)
@@ -961,6 +970,8 @@ func (s *Session) dispatch(data []byte) {
 		s.activeSpoolSet(frame.Params)
 	case notifySpoolmanStatusChanged:
 		s.spoolmanStatusChanged(frame.Params)
+	case notifyWebcamsChanged:
+		s.webcamsChanged(frame.Params)
 	}
 }
 

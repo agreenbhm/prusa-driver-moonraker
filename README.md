@@ -71,6 +71,14 @@ In Settings, under Extensions, open Moonraker and press Add printer. Enter the p
 
 If Moonraker requires authorization, enter one of its API keys under Advanced. It is stored as the endpoint option `api_key` and sent as the `X-Api-Key` header. Without it the connection fails with `moonraker: authorization required`.
 
+## Cameras
+
+When the printer connects, the last step of Add printer adds the webcams Moonraker has configured (in Mainsail or Fluidd, or under `[webcam]` in `moonraker.conf`) as cameras on the printer. A webcam added in Moonraker later shows under Cameras in the printer's hardware view, with a button that adds it. Importing again adds nothing a camera of the printer already shows, and nothing is removed: remove a camera on the printer's Cameras tab. Adding cameras needs permission to configure cameras.
+
+Each webcam becomes a `generic` camera that fetches its snapshot address, and streams its MJPEG address for an `mjpegstreamer`, `mjpegstreamer-adaptive` or `uv4l-mjpeg` webcam, or its RTSP address. A WebRTC, HLS or iframe webcam brings its snapshot only. A disabled webcam is left out, and one whose address has a user name or password is left for you to add by hand, because the driver publishes the list in the printer's state.
+
+A relative address such as `/webcam/?action=stream` is read against the printer's host on port 80, or 443 for an `https://` address, which is where Mainsail and Fluidd serve it. A full address that names a port other than 7125 keeps it. If your web frontend is elsewhere, set the endpoint option `webcam_base_url`, for example `http://voron.local:8080`. An address on `localhost` or `127.0.0.1` is read as the printer's host. Flip and rotation are not carried over.
+
 ## Hardware
 
 The pencil on a printer's row opens its hardware. Each field takes a section name from your Klipper configuration, for example `temperature_sensor Chamber_Top`. An empty field lets the driver choose, and its placeholder shows what it found. `none` turns the part off. If a name matches no section in the printer's configuration, the page warns you after you save.

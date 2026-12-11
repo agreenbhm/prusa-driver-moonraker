@@ -100,5 +100,16 @@
   "machines.connected.lead": "{name} is connected.",
   "machines.connected.open": "Open the printer",
   "machines.connected.another": "Add another",
-  "machines.connected.done": "Back to printers"
+  "machines.connected.done": "Back to printers",
+
+  "machines.cameras.title": "Cameras",
+  "machines.cameras.new": "{name}: not added yet",
+  "machines.cameras.present": "{name}: already added",
+  "machines.cameras.skipped": "{name}: not added, {reason}",
+  "machines.cameras.skipped.credentials": "its address needs a user name or password, so add it on the printer's Cameras tab",
+  "machines.cameras.skipped.unusable": "it has no snapshot address and no MJPEG or RTSP stream",
+  "machines.cameras.import": "{count, plural, one {Add # camera from Moonraker} other {Add # cameras from Moonraker}}",
+  "machines.cameras.added": "{count, plural, one {Added # camera} other {Added # cameras}}",
+  "machines.cameras.failed": "{count, plural, one {# camera was not added} other {# cameras were not added}}",
+  "machines.cameras.notAllowed": "{count, plural, one {Moonraker has # webcam} other {Moonraker has # webcams}}. Adding cameras needs permission to configure cameras."
 }

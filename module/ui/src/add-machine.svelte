@@ -39,6 +39,7 @@
     type MachineForm,
   } from './endpoint';
   import { heldHost } from './host';
+  import ImportCameras from './import-cameras.svelte';
 
   interface Props {
     /** Leaves the steps without adding. Absent when there is nothing to go back to. */
@@ -376,6 +377,7 @@
                 {t('machines.connected.lead', { name: arrived?.name ?? name })}
               </p>
             </header>
+            <ImportCameras machine={name} device={arrived} auto />
             <div class="flex flex-wrap gap-3">
               <Button>
                 {#snippet child({ props })}

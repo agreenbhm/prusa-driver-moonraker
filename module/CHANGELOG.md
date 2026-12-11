@@ -7,6 +7,12 @@ Write the entry in the same change as the code. One bullet per behaviour a
 person outside this repository can observe: a route, a setting, a screen, a
 refusal. Name the route and the setting key, never a function or a file.
 
+## Unreleased
+
+### Added
+
+- Moonraker: the webcams Moonraker lists (`server.webcams.list`) are added as Prusa Connect cameras of type `generic` on the printer's last Add printer step, and from a Cameras section of the printer's hardware view for a webcam added later. A relative address is read against the Moonraker host on its default web port; the endpoint option `webcam_base_url` names another origin. A disabled webcam is left out, an MJPEG stream is kept only for an `mjpegstreamer`, `mjpegstreamer-adaptive` or `uv4l-mjpeg` webcam, an RTSP stream for any, and a webcam whose address carries a user name or password is listed but not added. The driver publishes the list at `/moonraker/webcams` in the printer's state and follows `notify_webcams_changed`.
+
 ## 0.1.0-beta3 - 2026-12-10
 
 ### Fixed

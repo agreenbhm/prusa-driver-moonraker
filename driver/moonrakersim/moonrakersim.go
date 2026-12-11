@@ -165,6 +165,11 @@ type Options struct {
 	// Spoolman is the machine's Spoolman component. Nil means it has none, and
 	// the Spoolman methods answer method-not-found.
 	Spoolman *Spoolman
+
+	// Webcams is what server.webcams.list answers, each entry as Moonraker
+	// writes it. Nil means a Moonraker without the webcam API, which answers
+	// method-not-found.
+	Webcams []map[string]any
 }
 
 // DefaultObjects is a complete Klipper machine: it can pause, it has a hotend
@@ -245,6 +250,7 @@ type Host struct {
 	uploads          []Upload
 
 	spoolman  *Spoolman
+	webcams   []map[string]any
 	silenced  map[string]bool
 	removed   map[string]bool
 	callTimes map[string][]time.Time
@@ -311,6 +317,7 @@ func Start(ctx context.Context, opts Options) (*Host, error) {
 
 	host.initFiles(opts)
 	host.initSpoolman(opts)
+	host.webcams = cloneWebcams(opts.Webcams)
 
 	if host.objects == nil {
 		host.objects = DefaultObjects()
@@ -580,6 +587,12 @@ func (h *Host) answer(id uint64, method string, params json.RawMessage) map[stri
 	case methodFilesRoots, methodFilesGetDirectory, methodFilesMetadata,
 		methodFilesPostDirectory, methodFilesDeleteDirectory, methodFilesDeleteFile:
 		return h.answerFiles(id, method, params)
+	case methodWebcamsList:
+		if frame, ok := h.answerWebcams(id); ok {
+			return frame
+		}
+
+		return errorFrame(id, methodNotFound, "Method "+method+" is not available")
 	default:
 		if frame, ok := h.answerSpoolman(id, method, params); ok {
 			return frame
