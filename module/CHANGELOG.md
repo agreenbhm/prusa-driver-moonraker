@@ -7,6 +7,15 @@ Write the entry in the same change as the code. One bullet per behaviour a
 person outside this repository can observe: a route, a setting, a screen, a
 refusal. Name the route and the setting key, never a function or a file.
 
+## Unreleased
+
+### Fixed
+
+- Moonraker: a Creality printer (such as a SPARKX i8) reports its progress. Creality's Klipper leaves `display_status.progress` where it is for most of a print, so progress read 0; the module now reads Creality's `virtual_sdcard.progress`, the figure the printer's own screen shows, and the remaining time follows it.
+- Moonraker: a printer without a `[display_status]` section reports progress, read from `virtual_sdcard`.
+- Moonraker: a print whose file carries no slicer estimate reports a remaining time, worked out from the time printed and the progress once the print is 1% done.
+- Moonraker: a new print no longer shows the last print's progress and outcome (such as cancelled) until the machine reports its own.
+
 ## 0.1.0-beta4 - 2026-12-11
 
 ### Added

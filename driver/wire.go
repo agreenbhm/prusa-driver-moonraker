@@ -93,7 +93,7 @@ type heatersList struct {
 //
 //nolint:gochecknoglobals // a fixed list, read-only after init.
 var subscribed = []string{
-	objectPrintStats, objectDisplayStatus, objectExtruder,
+	objectPrintStats, objectDisplayStatus, objectVirtualSDCard, objectExtruder,
 	objectHeaterBed, objectToolhead, objectGcodeMove, objectWebhooks, objectExcludeObject,
 }
 

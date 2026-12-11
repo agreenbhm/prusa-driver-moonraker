@@ -87,7 +87,7 @@ func TestARunningPrintReportsItsTimeRemaining(t *testing.T) {
 	collect(t, session, map[string]string{"/job/time_remaining": "500"})
 }
 
-func TestAPrintWhoseFileHasNoEstimateReportsNoTimeRemaining(t *testing.T) {
+func TestAPrintWhoseFileHasNoEstimateExtrapolatesItsTimeRemaining(t *testing.T) {
 	t.Parallel()
 
 	machine := startMachine(t, moonrakersim.Options{
@@ -96,22 +96,14 @@ func TestAPrintWhoseFileHasNoEstimateReportsNoTimeRemaining(t *testing.T) {
 	session := connect(t, machine)
 
 	machine.Push(map[string]map[string]any{
-		"print_stats":    {"state": "printing", "filename": "models/part.gcode", "print_duration": 1.0},
+		"print_stats":    {"state": "printing", "filename": "models/part.gcode", "print_duration": 100.0},
 		"display_status": {"progress": 0.5},
 	})
-	machine.Push(map[string]map[string]any{"print_stats": {"print_duration": 2.0}})
+	// The metadata answers with no estimate after the first reading, so a later
+	// reading is the one that carries the extrapolated time.
+	machine.Push(map[string]map[string]any{"print_stats": {"print_duration": 120.0}})
+	machine.Push(map[string]map[string]any{"display_status": {"progress": 0.6}})
 
-	patches := session.State()
-	deadline := time.After(300 * time.Millisecond)
-
-	for {
-		select {
-		case patch := <-patches:
-			if patch.Path == "/job/time_remaining" {
-				require.JSONEq(t, "null", string(patch.Value))
-			}
-		case <-deadline:
-			return
-		}
-	}
+	// 120 s for 60 % is 200 s in all, so 80 s left.
+	collect(t, session, map[string]string{"/job/time_remaining": "80"})
 }

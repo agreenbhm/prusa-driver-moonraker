@@ -178,3 +178,139 @@ func TestTheEstimateIsAskedForOncePerFile(t *testing.T) {
 	_, wanted = held.prints.wantEstimate()
 	assert.False(t, wanted, "it is not asked for again")
 }
+
+// progressIn is the /job/progress value among the patches, or "" for none.
+func progressIn(patches []connectorapi.StatePatch) string {
+	var value string
+	for _, patch := range patches {
+		if patch.Path == jobProgressPath {
+			value = string(patch.Value)
+		}
+	}
+
+	return value
+}
+
+func TestProgressFallsBackToVirtualSDCardWithoutDisplayStatus(t *testing.T) {
+	t.Parallel()
+
+	held := &reader{}
+	patches := held.patchesFrom(reading(
+		printingFrame(`, "virtual_sdcard": {"progress": 0.25, "is_active": true}`), t), 0, time.Unix(0, 0))
+	assert.Equal(t, "25", progressIn(patches))
+
+	patches = held.patchesFrom(reading(`{"virtual_sdcard": {"progress": 0.5}}`, t), 0, time.Unix(0, 0))
+	assert.Equal(t, "50", progressIn(patches), "a frame without print_stats still counts")
+}
+
+func TestDisplayStatusProgressWinsOverVirtualSDCard(t *testing.T) {
+	t.Parallel()
+
+	held := &reader{}
+	// The opening reading of an idle machine says it has display_status.
+	held.patchesFrom(reading(
+		`{"print_stats": {"state": "standby", "filename": ""}, "display_status": {"progress": 0},`+
+			` "virtual_sdcard": {"progress": 0}}`, t), 0, time.Unix(0, 0))
+
+	patches := held.patchesFrom(reading(
+		printingFrame(`, "display_status": {"progress": 0.4}, "virtual_sdcard": {"progress": 0.3}`), t),
+		0, time.Unix(0, 0))
+	assert.Equal(t, "40", progressIn(patches))
+
+	// M73 holds display_status still while the file position moves on.
+	patches = held.patchesFrom(reading(`{"virtual_sdcard": {"progress": 0.35}}`, t), 0, time.Unix(0, 0))
+	assert.Empty(t, progressIn(patches))
+}
+
+func TestTimeRemainingIsExtrapolatedWithoutASlicerEstimate(t *testing.T) {
+	t.Parallel()
+
+	// The machine answered the metadata call and the file carries no estimate.
+	held := readerWithEstimate(0)
+	patches := held.patchesFrom(reading(
+		printingFrame(`, "virtual_sdcard": {"progress": 0.25}`), t), 0, time.Unix(0, 0))
+
+	// 400 s for a quarter is 1600 s in all, so 1200 s left.
+	assert.Equal(t, "1200", remainingIn(patches))
+}
+
+func TestTimeRemainingIsNotExtrapolatedFromTooLittle(t *testing.T) {
+	t.Parallel()
+
+	early := readerWithEstimate(0)
+	assert.Empty(t, remainingIn(early.patchesFrom(reading(
+		printingFrame(`, "display_status": {"progress": 0.001}`), t), 0, time.Unix(0, 0))))
+
+	unasked := &reader{}
+	assert.Empty(t, remainingIn(unasked.patchesFrom(reading(
+		printingFrame(`, "display_status": {"progress": 0.25}`), t), 0, time.Unix(0, 0))),
+		"nothing is guessed before the metadata has answered")
+
+	noProgress := readerWithEstimate(0)
+	assert.Empty(t, remainingIn(noProgress.patchesFrom(reading(printingFrame(""), t), 0, time.Unix(0, 0))))
+}
+
+func TestAVirtualSDCardPercentIsReadAsAPercent(t *testing.T) {
+	t.Parallel()
+
+	held := &reader{}
+	patches := held.patchesFrom(reading(
+		printingFrame(`, "virtual_sdcard": {"progress": 34.39840505794002}`), t), 0, time.Unix(0, 0))
+	assert.Equal(t, "34.4", progressIn(patches))
+}
+
+// crealityOpening is the opening reading of a Creality machine mid-print, as a
+// SparkX i8 reported it: display_status lags far behind, and virtual_sdcard
+// carries Creality's own fields and a percent.
+const crealityOpening = `{"print_stats": {"state": "printing", "filename": "bracket.gcode",` +
+	` "print_duration": 7695.92371517, "total_duration": 7760.063385284},` +
+	` "display_status": {"progress": 0.17, "message": null},` +
+	` "virtual_sdcard": {"progress": 34.39840505794002, "is_active": true, "file_position": 3089809,` +
+	` "file_size": 12103463, "first_layer_stop": false, "work_phase": "dispatch",` +
+	` "cur_print_data": {"status": "in_progress"}}}`
+
+func TestACrealityMachineReportsItsOwnProgress(t *testing.T) {
+	t.Parallel()
+
+	held := readerWithEstimate(20107)
+	patches := held.patchesFrom(reading(crealityOpening, t), 11620.17, time.Unix(0, 0))
+	assert.Equal(t, "34.4", progressIn(patches))
+	// The printer's own time_remaining read 13190.5 at the same moment.
+	assert.Equal(t, "13191", remainingIn(patches))
+
+	patches = held.patchesFrom(reading(`{"virtual_sdcard": {"progress": 35.0}}`, t), 11630, time.Unix(0, 0))
+	assert.Equal(t, "35", progressIn(patches), "a later frame carries only the changed field")
+
+	patches = held.patchesFrom(reading(`{"display_status": {"progress": 0.18}}`, t), 11640, time.Unix(0, 0))
+	assert.Empty(t, progressIn(patches), "display_status is not read on a Creality machine")
+}
+
+func TestANewPrintClearsTheLastOutcomeAndProgress(t *testing.T) {
+	t.Parallel()
+
+	held := &reader{}
+	held.patchesFrom(reading(printingFrame(`, "display_status": {"progress": 0.4}`), t), 600, time.Unix(0, 0))
+	held.patchesFrom(reading(`{"print_stats": {"state": "cancelled"}}`, t), 700, time.Unix(0, 0))
+	held.patchesFrom(reading(`{"print_stats": {"state": "standby", "filename": ""}}`, t), 710, time.Unix(0, 0))
+
+	patches := held.patchesFrom(reading(
+		`{"print_stats": {"state": "printing", "filename": "bracket.gcode", "total_duration": 1}}`, t),
+		800, time.Unix(0, 0))
+
+	cleared := map[string]bool{}
+	sawID := false
+
+	for _, patch := range patches {
+		switch patch.Path {
+		case jobIDPath:
+			sawID = true
+		case jobOutcomePath, jobProgressPath:
+			assert.True(t, sawID, "%s is cleared after the new id, so the ended print keeps it", patch.Path)
+			assert.JSONEq(t, "null", string(patch.Value))
+			cleared[patch.Path] = true
+		}
+	}
+
+	assert.True(t, cleared[jobOutcomePath])
+	assert.True(t, cleared[jobProgressPath])
+}

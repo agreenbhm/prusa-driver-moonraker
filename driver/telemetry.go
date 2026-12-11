@@ -119,8 +119,17 @@ type prints struct {
 	requested          string
 	estimateGeneration uint64
 
-	// progress and duration are the last display_status.progress and
-	// print_duration heard, for the same reason as state.
+	// displayProgress is whether the machine reports display_status.progress.
+	// That figure follows the slicer's M73 and falls back to the file position
+	// itself, so it is the one read when there is one; a machine without a
+	// display_status section reports progress only as virtual_sdcard.progress.
+	displayProgress bool
+	// crealityCard is whether the machine's virtual_sdcard is Creality's, which
+	// reports progress in percent and is the figure read on such a machine.
+	crealityCard bool
+
+	// progress and duration are the last progress and print_duration heard, for
+	// the same reason as state.
 	progress      float64
 	progressKnown bool
 	duration      float64
@@ -142,12 +151,87 @@ func (p *prints) wantEstimate() (string, bool) {
 	return p.file, true
 }
 
+// progressReading is the print's progress in this reading, as Klipper's
+// fraction, or nil when the reading carries none. display_status.progress is
+// preferred; virtual_sdcard.progress stands in on a machine that has no
+// display_status, which is a configuration without [display_status] or
+// [display].
+func (p *prints) progressReading(objects map[string]map[string]json.RawMessage) json.RawMessage {
+	card := objects[objectVirtualSDCard]
+	if crealityCard(card) {
+		p.crealityCard = true
+	}
+
+	// Creality's display_status.progress stays where it is for most of a
+	// print, and its virtual_sdcard.progress is the figure the printer's own
+	// screen shows: a percent of the slicer's estimate.
+	if p.crealityCard {
+		return percentAsFraction(card["progress"])
+	}
+
+	if raw := objects[objectDisplayStatus]["progress"]; len(raw) > 0 {
+		p.displayProgress = true
+
+		return raw
+	}
+
+	if p.displayProgress {
+		return nil
+	}
+
+	raw := card["progress"]
+
+	// A fraction never passes one, so a figure that does is a percent from a
+	// Klipper fork this driver did not recognise.
+	var fraction float64
+	if json.Unmarshal(raw, &fraction) == nil && fraction > 1 {
+		return percentAsFraction(raw)
+	}
+
+	return raw
+}
+
+// crealityCardFields are virtual_sdcard fields only Creality's Klipper reports.
+// Any of them in a reading marks the machine as one.
+//
+//nolint:gochecknoglobals // a fixed list, read-only after init.
+var crealityCardFields = []string{"cur_print_data", "first_layer_stop", "work_phase"}
+
+// crealityCard reports whether a virtual_sdcard reading is Creality's.
+func crealityCard(card map[string]json.RawMessage) bool {
+	for _, field := range crealityCardFields {
+		if _, held := card[field]; held {
+			return true
+		}
+	}
+
+	return false
+}
+
+// percentAsFraction reads a progress the machine reported in percent as
+// Klipper's fraction, held between zero and one. Anything but a number is no
+// reading.
+func percentAsFraction(raw json.RawMessage) json.RawMessage {
+	var value float64
+	if len(raw) == 0 || json.Unmarshal(raw, &value) != nil {
+		return nil
+	}
+
+	return json.RawMessage(strconv.FormatFloat(min(max(value/percent, 0), 1), 'f', -1, 64))
+}
+
+// minExtrapolated is the progress below which the time printed says too little
+// about the whole print to extrapolate a remaining time from it.
+const minExtrapolated = 0.01
+
 // appendRemaining writes how long the print has left, in whole seconds, when it
 // changes. It is the slicer's estimate scaled by how much is left to print.
 // display_status.progress is the slicer's own M73 figure, so it follows the
 // estimate's time weighting. Without a progress reading the estimate less the
-// time printed stands in. Nothing is written until the estimate for this file
-// is known, and not once the print is off the bed.
+// time printed stands in. When the file's metadata carries no estimate, the
+// time printed is extrapolated over the progress, once there is enough of
+// either to go on. Nothing is written until the machine has answered for this
+// file's metadata, and not once the print is off the bed.
 func (p *prints) appendRemaining(
 	out []connectorapi.StatePatch, progress, duration json.RawMessage,
 ) []connectorapi.StatePatch {
@@ -159,16 +243,21 @@ func (p *prints) appendRemaining(
 		p.durationKnown = true
 	}
 
-	if !slices.Contains(klipperPrintingStates, p.state) || p.estimateFile != p.file || p.estimate <= 0 {
-		return out
-	}
-	if !p.progressKnown && !p.durationKnown {
+	if !slices.Contains(klipperPrintingStates, p.state) || p.estimateFile != p.file {
 		return out
 	}
 
-	left := p.estimate - p.duration
-	if p.progressKnown {
+	var left float64
+
+	switch {
+	case p.estimate > 0 && p.progressKnown:
 		left = p.estimate * (1 - p.progress)
+	case p.estimate > 0 && p.durationKnown:
+		left = p.estimate - p.duration
+	case p.progressKnown && p.durationKnown && p.progress >= minExtrapolated && p.duration > 0:
+		left = p.duration/p.progress - p.duration
+	default:
+		return out
 	}
 
 	seconds := int64(math.Round(max(left, 0)))
@@ -227,6 +316,10 @@ func (r *reader) patchesFrom(status map[string]json.RawMessage, eventTime float6
 	before := p.id
 	out = p.appendJob(out, stats, eventTime, now)
 
+	// Read on every reading, idle ones included, so the opening reading tells
+	// a machine with display_status from one without it.
+	progress := p.progressReading(objects)
+
 	if before != "" || p.id != "" {
 		out = appendVerbatim(out, stats["filename"], jobNamePath)
 		// The host names a print from /job/path and shows the last segment of
@@ -237,8 +330,8 @@ func (r *reader) patchesFrom(status map[string]json.RawMessage, eventTime float6
 		}
 		out = appendVerbatim(out, stats["print_duration"], jobTimePrintingPath)
 		out = appendVerbatim(out, stats["filament_used"], jobFilamentPath)
-		out = appendScaled(out, objects[objectDisplayStatus]["progress"], jobProgressPath)
-		out = p.appendRemaining(out, objects[objectDisplayStatus]["progress"], stats["print_duration"])
+		out = appendScaled(out, progress, jobProgressPath)
+		out = p.appendRemaining(out, progress, stats["print_duration"])
 	}
 
 	out = r.objects.appendObjects(out, objects[objectExcludeObject])
@@ -318,16 +411,28 @@ func (p *prints) appendJob(
 		return out
 	}
 
-	if p.id == "" || changed {
-		p.id = derivedJobID(file, jobStart(stats, eventTime, now))
-		if p.remainingKnown {
-			out = append(out, connectorapi.StatePatch{Path: jobTimeRemainingPath, Value: json.RawMessage("null")})
-		}
-		// The last print's progress and remaining time are not this one's.
-		p.progressKnown, p.durationKnown, p.remainingKnown = false, false, false
+	if p.id != "" && !changed {
+		return appendText(out, jobIDPath, p.id)
 	}
 
-	return appendText(out, jobIDPath, p.id)
+	p.id = derivedJobID(file, jobStart(stats, eventTime, now))
+	if p.remainingKnown {
+		out = append(out, connectorapi.StatePatch{Path: jobTimeRemainingPath, Value: json.RawMessage("null")})
+	}
+	// The last print's progress and remaining time are not this one's.
+	p.progressKnown, p.durationKnown, p.remainingKnown = false, false, false
+
+	out = appendText(out, jobIDPath, p.id)
+
+	// Neither are its outcome and its last progress, which the host's tree
+	// still holds. They are removed after the new id, so the print that ended
+	// keeps them. A machine whose progress does not move until well into the
+	// print would otherwise show the last print's figure, or its 0, and a
+	// print that ends with no outcome would read as the last one's.
+	return append(out,
+		connectorapi.StatePatch{Path: jobOutcomePath, Value: json.RawMessage("null")},
+		connectorapi.StatePatch{Path: jobProgressPath, Value: json.RawMessage("null")},
+	)
 }
 
 // jobStart is when this print began, as text that names the start. With
