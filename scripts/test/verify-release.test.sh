@@ -24,13 +24,13 @@ set_fixture() {
 }
 
 # run <args...>: runs the script with the fixture files, in a repository whose
-# tag commit is on main.
+# tag commit is on the release branch, dev.
 repo=$tmp/repo
 git_temp_repo "$repo"
-(cd "$repo" && git commit --allow-empty -m "feat: base" --quiet && git branch -M main)
+(cd "$repo" && git commit --allow-empty -m "feat: base" --quiet && git branch -M dev)
 
 run() {
-	(cd "$repo" && MODULE_YAML=$manifest PACKAGE_JSON=$package CHANGELOG=$changelog MAIN_REF=main TAG_COMMIT=HEAD "$script" "$@")
+	(cd "$repo" && MODULE_YAML=$manifest PACKAGE_JSON=$package CHANGELOG=$changelog RELEASE_REF=dev TAG_COMMIT=HEAD "$script" "$@")
 }
 
 set_fixture 0.2.0 "0.2.0 - 2026-12-01"
@@ -100,10 +100,10 @@ done
 
 set_fixture 0.2.0 "0.2.0 - 2026-12-01"
 (cd "$repo" && git checkout --quiet -b side && git commit --allow-empty -m "feat: side" --quiet)
-assert_fails "a tag commit that is not an ancestor of main fails" run tag v0.2.0
-assert_contains "the ancestry message names main" "$FAILED_OUTPUT" "main"
-(cd "$repo" && git checkout --quiet main)
-out=$(run tag v0.2.0 2>&1) || fail "a tag commit on main passes: $out"
-pass "a tag commit on main passes"
+assert_fails "a tag commit that is not an ancestor of dev fails" run tag v0.2.0
+assert_contains "the ancestry message names dev" "$FAILED_OUTPUT" "dev"
+(cd "$repo" && git checkout --quiet dev)
+out=$(run tag v0.2.0 2>&1) || fail "a tag commit on dev passes: $out"
+pass "a tag commit on dev passes"
 
 echo "all verify-release assertions passed"

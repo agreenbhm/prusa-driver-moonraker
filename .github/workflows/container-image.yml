@@ -41,7 +41,7 @@ permissions:
 
 jobs:
   # GitHub evaluates the environment against the ref that started the run, so the
-  # release environment allows main and the v* tags only.
+  # release environment must allow dev and the v* tags.
   publish:
     name: Publish the container image
     runs-on: ubuntu-latest

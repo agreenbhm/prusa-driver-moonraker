@@ -18,7 +18,8 @@
 #   MODULE_YAML  the manifest, default module/module.yaml
 #   CHANGELOG    the changelog, default module/CHANGELOG.md
 #   PACKAGE_JSON the page's package file, default module/ui/package.json
-#   MAIN_REF     what the tagged commit must be an ancestor of, default origin/main
+#   RELEASE_REF  what the tagged commit must be an ancestor of, default origin/dev,
+#                the fork's release branch (main only mirrors upstream)
 #   TAG_COMMIT   the tagged commit, default HEAD
 set -eu
 
@@ -34,7 +35,7 @@ usage() {
 
 module_yaml=${MODULE_YAML:-module/module.yaml}
 changelog=${CHANGELOG:-module/CHANGELOG.md}
-main_ref=${MAIN_REF:-origin/main}
+release_ref=${RELEASE_REF:-origin/dev}
 tag_commit=${TAG_COMMIT:-HEAD}
 
 # check_files: every file that names the version names the same one.
@@ -91,8 +92,8 @@ tag)
 	[ "$manifest" = "$version" ] || die "the tag is $tag but $module_yaml says version $manifest"
 	check_files
 	check_changelog "$version"
-	git merge-base --is-ancestor "$tag_commit" "$main_ref" ||
-		die "the tagged commit is not on main ($main_ref)"
+	git merge-base --is-ancestor "$tag_commit" "$release_ref" ||
+		die "the tagged commit is not on the release branch ($release_ref)"
 	;;
 dispatch)
 	version=$(manifest_version)

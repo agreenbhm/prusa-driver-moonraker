@@ -2,14 +2,17 @@ name: CI
 
 # Checks every change: Go lint and tests, the Moonraker page, a composed server
 # build, the scripts' own tests, the Docker image, and a vulnerability scan.
-# release.yml calls this workflow, so a tag runs the same checks as main.
+# release.yml calls this workflow, so a tag runs the same checks as dev.
+#
+# dev is this fork's working and release branch. main only mirrors upstream, so
+# a push there runs nothing; upstream's own CI covers it.
 #
 # ci-ok is the one check branch protection names. It fails when any job it needs
 # did not succeed, and no job may skip, so there are no path filters here.
 on:
   pull_request:
   push:
-    branches: [ main ]
+    branches: [ dev ]
   schedule:
     # Weekly, so a new advisory is found when nothing else changed.
     - cron: '30 6 * * 1'
@@ -29,7 +32,7 @@ permissions:
 
 jobs:
   # The core's web app, built once for the jobs that embed it. The cache is an
-  # optimisation: a miss rebuilds. Only main writes it.
+  # optimisation: a miss rebuilds. Only dev writes it.
   web-app:
     name: Web app
     runs-on: ubuntu-latest
@@ -74,7 +77,7 @@ jobs:
         run: make -C prusa-connect embed-app
 
       - name: Save the web app
-        if: steps.restore.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+        if: steps.restore.outputs.cache-hit != 'true' && github.ref == 'refs/heads/dev'
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: prusa-connect/internal/transport/http/httpapi/appdist
