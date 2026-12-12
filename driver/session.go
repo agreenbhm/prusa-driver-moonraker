@@ -26,6 +26,9 @@ const (
 	readDeadline = 60 * time.Second
 	pingInterval = 20 * time.Second
 	pingTimeout  = 10 * time.Second
+	// cardPoll is how often a print whose figures come from virtual_sdcard is
+	// asked for them again. See prints.readsCard.
+	cardPoll = 5 * time.Second
 )
 
 // ErrSessionEnded reports a call made on a session whose connection has gone.
@@ -42,6 +45,7 @@ type liveness struct {
 	readDeadline time.Duration
 	pingInterval time.Duration
 	pingTimeout  time.Duration
+	cardPoll     time.Duration
 }
 
 func (l liveness) orShipping() liveness {
@@ -55,6 +59,10 @@ func (l liveness) orShipping() liveness {
 
 	if l.pingTimeout <= 0 {
 		l.pingTimeout = pingTimeout
+	}
+
+	if l.cardPoll <= 0 {
+		l.cardPoll = cardPoll
 	}
 
 	return l
@@ -205,6 +213,9 @@ type Session struct {
 	// progressSource is the figure the log last said progress follows. Reader
 	// only.
 	progressSource string
+	// cardAsking is true while a question askCard sent is unanswered. Reader
+	// only.
+	cardAsking bool
 }
 
 var _ connectorapi.Session = (*Session)(nil)
@@ -864,8 +875,13 @@ func (s *Session) read() {
 
 	incoming := s.readFrames()
 
+	cardTicker := time.NewTicker(s.live.cardPoll)
+	defer cardTicker.Stop()
+
 	for {
 		select {
+		case <-cardTicker.C:
+			s.askCard()
 		case message := <-incoming:
 			if message.err != nil {
 				s.log.Debug("the machine's connection ended", "error", message.err.Error())
@@ -1050,6 +1066,39 @@ func (s *Session) noteProgressSource(status map[string]json.RawMessage) {
 	s.log.Info("progress follows "+source,
 		"display_status.progress", string(objects[objectDisplayStatus]["progress"]),
 		"virtual_sdcard.progress", string(objects[objectVirtualSDCard]["progress"]))
+}
+
+// askCard asks for virtual_sdcard again while a print reads its figures from
+// it, one question at a time. Creality's virtual_sdcard changes in place, so
+// its subscription reports the progress and time left of the opening reading
+// and never again; the SparkX i8 held both until the driver reconnected. A
+// machine whose subscription does report the changes answers with what it
+// already sent, which writes nothing new. It runs on the reader goroutine, as
+// the reply does, which is why cardAsking needs no lock.
+func (s *Session) askCard() {
+	if s.cardAsking || s.rejoining || !s.reader.prints.readsCard() {
+		return
+	}
+
+	s.cardAsking = true
+
+	err := s.send(methodObjectsQuery, objectsParam([]string{objectVirtualSDCard}), func(frame rpcFrame) {
+		s.cardAsking = false
+
+		var reading statusReply
+		if frame.Error != nil || json.Unmarshal(frame.Result, &reading) != nil {
+			return
+		}
+
+		for _, patch := range s.reader.patchesFrom(reading.Status, reading.EventTime, time.Now()) {
+			s.report(patch)
+		}
+
+		s.noteProgressSource(reading.Status)
+	})
+	if err != nil {
+		s.cardAsking = false
+	}
 }
 
 // askEstimate asks for the estimate of the file now printing, once. It runs on

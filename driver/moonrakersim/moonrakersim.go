@@ -404,11 +404,19 @@ func (h *Host) Scripts() []string {
 	return slices.Clone(h.scripts)
 }
 
-// Push sends one status update to every open connection and folds it into what
-// a later query answers, which is what a real machine reporting a change does.
-func (h *Host) Push(status map[string]map[string]any) {
+// Set folds a change into what a later query answers without notifying any
+// subscriber, which is what a machine does when one of its objects changes in
+// place and its subscription never reports it, as the SparkX i8's
+// virtual_sdcard does.
+func (h *Host) Set(status map[string]map[string]any) {
 	h.mu.Lock()
+	defer h.mu.Unlock()
 
+	h.fold(status)
+}
+
+// fold merges a change into the held status. The caller holds mu.
+func (h *Host) fold(status map[string]map[string]any) {
 	for object, fields := range status {
 		if h.status[object] == nil {
 			h.status[object] = map[string]any{}
@@ -416,6 +424,14 @@ func (h *Host) Push(status map[string]map[string]any) {
 
 		maps.Copy(h.status[object], fields)
 	}
+}
+
+// Push sends one status update to every open connection and folds it into what
+// a later query answers, which is what a real machine reporting a change does.
+func (h *Host) Push(status map[string]map[string]any) {
+	h.mu.Lock()
+
+	h.fold(status)
 
 	var open []*link
 

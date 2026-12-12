@@ -133,6 +133,12 @@ type prints struct {
 	percentCard  bool
 	cardPosition float64
 	cardSize     float64
+	// cardRemaining is the time left the machine's own virtual_sdcard reports,
+	// in seconds, valid when cardRemainingKnown is true. Klipper's own
+	// virtual_sdcard has no such field; Creality's does, and it is the figure
+	// the printer's screen shows.
+	cardRemaining      float64
+	cardRemainingKnown bool
 	// source is the figure progress was last read from, one of the
 	// progressFrom names, empty until a reading carries one.
 	source string
@@ -221,6 +227,10 @@ func (p *prints) learnCardUnit(card map[string]json.RawMessage) {
 	_ = json.Unmarshal(card["file_position"], &p.cardPosition)
 	_ = json.Unmarshal(card["file_size"], &p.cardSize)
 
+	if json.Unmarshal(card["time_remaining"], &p.cardRemaining) == nil {
+		p.cardRemainingKnown = true
+	}
+
 	if p.percentCard {
 		return
 	}
@@ -267,12 +277,25 @@ func percentAsFraction(raw json.RawMessage) json.RawMessage {
 	return json.RawMessage(strconv.FormatFloat(min(max(value/percent, 0), 1), 'f', -1, 64))
 }
 
+// readsCard reports whether this print's figures come from virtual_sdcard:
+// its progress, or the machine's own time left. Creality's virtual_sdcard
+// changes in place, and Moonraker's subscription reports none of those
+// changes after its opening reading, so such a print has to be asked for its
+// figures again while it lasts.
+func (p *prints) readsCard() bool {
+	return p.id != "" &&
+		(p.percentCard || p.source == progressFromCard || p.cardRemainingKnown)
+}
+
 // minExtrapolated is the progress below which the time printed says too little
 // about the whole print to extrapolate a remaining time from it.
 const minExtrapolated = 0.01
 
 // appendRemaining writes how long the print has left, in whole seconds, when it
-// changes. It is the slicer's estimate scaled by how much is left to print.
+// changes. A machine whose virtual_sdcard reports its own time left is taken
+// at its word, because that is the figure its screen and Klipper's front ends
+// show. Otherwise it is the slicer's estimate scaled by how much is left to
+// print.
 // display_status.progress is the slicer's own M73 figure, so it follows the
 // estimate's time weighting. Without a progress reading the estimate less the
 // time printed stands in. When the file's metadata carries no estimate, the
@@ -290,13 +313,17 @@ func (p *prints) appendRemaining(
 		p.durationKnown = true
 	}
 
-	if !slices.Contains(klipperPrintingStates, p.state) || p.estimateFile != p.file {
+	if !slices.Contains(klipperPrintingStates, p.state) {
 		return out
 	}
 
 	var left float64
 
 	switch {
+	case p.cardRemainingKnown && p.cardRemaining > 0:
+		left = p.cardRemaining
+	case p.estimateFile != p.file:
+		return out
 	case p.estimate > 0 && p.progressKnown:
 		left = p.estimate * (1 - p.progress)
 	case p.estimate > 0 && p.durationKnown:
@@ -468,6 +495,7 @@ func (p *prints) appendJob(
 	}
 	// The last print's progress and remaining time are not this one's.
 	p.progressKnown, p.durationKnown, p.remainingKnown = false, false, false
+	p.cardRemainingKnown = false
 
 	out = appendText(out, jobIDPath, p.id)
 
