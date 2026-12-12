@@ -7,6 +7,17 @@ Write the entry in the same change as the code. One bullet per behaviour a
 person outside this repository can observe: a route, a setting, a screen, a
 refusal. Name the route and the setting key, never a function or a file.
 
+## 0.1.0-beta8 - 2026-12-12
+
+### Fixed
+
+- Moonraker: progress and remaining time keep updating on a printer whose subscription stops reporting `display_status` after the first reading (the SPARKX i8 on beta7 held 70% until the server restarted). While a print runs, the module asks for `print_stats`, `display_status` and `virtual_sdcard` every 5 seconds, on every printer.
+- Moonraker: a printer that switches which of `display_status.progress` and `virtual_sdcard.progress` it reports in percent partway through a print (the SPARKX i8 did) keeps showing the right progress. The unit of each figure is read from the figure on every reading instead of being learned once per connection.
+
+### Added
+
+- Moonraker: the log shows the raw `display_status.progress`, `virtual_sdcard.progress`, `virtual_sdcard.time_remaining` and `print_stats.print_duration` the first time the module asks a printer during each print, and on every ask at debug level.
+
 ## 0.1.0-beta7 - 2026-12-12
 
 ### Fixed
