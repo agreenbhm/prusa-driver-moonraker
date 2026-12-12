@@ -7,6 +7,12 @@ Write the entry in the same change as the code. One bullet per behaviour a
 person outside this repository can observe: a route, a setting, a screen, a
 refusal. Name the route and the setting key, never a function or a file.
 
+## 0.1.0-beta9 - 2026-12-12
+
+### Fixed
+
+- Moonraker: a Creality printer (one whose `virtual_sdcard` reports `time_remaining`) shows the same remaining time as its own screen and Creality's app: the slicer's estimate less `print_stats.print_duration`. beta7 and beta8 showed `virtual_sdcard.time_remaining`, which is the estimate scaled by progress, and read 1h 2m on a SPARKX i8 where the printer showed 45m. Without a slicer estimate, `time_remaining` is still used. Other printers are unchanged.
+
 ## 0.1.0-beta8 - 2026-12-12
 
 ### Fixed
