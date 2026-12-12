@@ -83,7 +83,8 @@ Limits of the module, from the server's side:
 
 - The server lists every command the driver supports for each printer, not only the ones that printer has. The driver still refuses a command the printer cannot run.
 - If the driver process stops during a print the server is sending to the printer, that print is lost. A print that is already on the printer carries on.
-- Don't install it on a server built with this driver (the Docker image and install script above). Both use the connector name `moonraker`.
+
+To move a server built with this driver (the Docker image or install script above) onto the module, install the module, delete the `moonraker:` block under `core.connectors` in its config file, and restart. While that block is there the built-in driver keeps dialling and the module sits idle. Your printers and their endpoints carry over unchanged, because both use the connector name `moonraker`. To go back, run `prusa-connect module remove driver:moonraker`, put the block back, and restart.
 
 ### Remove
 
