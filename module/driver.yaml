@@ -1,0 +1,85 @@
+# The manifest of the Moonraker driver module: the driver in a process of its
+# own, which Prusa Connect launches and calls over the plugin wire
+# (ADR-20261123-sat), and the settings page that adds printers to it. A new
+# release installs over the old one, and the server needs no rebuild.
+#
+# A release is one directory, or a .tar.gz of it: this file at its root, one
+# binary per platform named moonraker_<GOOS>_<GOARCH>, the bundle under ui/,
+# and checksums.txt over all of them. `make module` builds it, with the page
+# built from module/ui, whose own manifest, module/module.yaml, is the browser
+# half alone for the composed server. The two ui blocks stay the same, and a
+# test holds them there.
+#
+# The namespace is absent on purpose. The host derives it from the module path
+# the operator installs, for example github.com/agreenbhm/prusa-driver-moonraker
+# becomes com.github.aux.agreenbhm.prusa-driver-moonraker.
+
+# The instance the server declares, driver:moonraker. An endpoint names it as
+# its connector, which is the connector the settings page lists printers under.
+name: moonraker
+# A module that serves one printer driver from its own process.
+kind: driver
+# The module's own release, MAJOR.MINOR.PATCH and nothing more. The server
+# refuses a prerelease such as 0.1.0-beta9 when the process reports it over the
+# wire, and starts the process only when it reports this exact version, so the
+# module counts its releases apart from the driver's 0.1.0-betaN tags. Raise it
+# for every release of the module, so each install names a new release.
+# scripts/check-versions.sh holds it to that form.
+version: 0.1.0
+# The licence this module is released under. The marketplace shows it and
+# refuses a release without one. An SPDX identifier is the usual form.
+license: OCL v1.1 + Micro v1 + NoSaaS v1 + SWAtt v1
+# The major of the plugin wire the binary speaks (sdk/wirerpc.Contract).
+contract_major: 1
+# What a marketplace card prints beside the name.
+title: Moonraker
+summary: Connect Klipper printers to Prusa Connect through Moonraker.
+codeowner: mjonuschat
+
+require:
+  # The first core that runs a driver module.
+  core: ">=0.1.0-beta.3"
+  # What the module calls on the host: the reports of the driver contract.
+  core-driver.state: "*"
+  core-driver.capabilities: "*"
+  core-driver.ended: "*"
+  core-driver.content: "*"
+  core-driver.progress: "*"
+
+# The module's settings, the keys a builtin driver read from its connector's
+# config block. Each printer's own settings, such as api_key, stay endpoint
+# options and travel with the endpoint.
+options:
+  - key: timeout
+    type: duration
+    default: 10s
+    summary: How long one call to a printer may take before it is abandoned.
+
+platforms:
+  - linux_amd64
+  - linux_arm64
+
+ui:
+  # The built bundle's entry, relative to the bundle root. The host serves it
+  # under /api/v1/modules/<namespace>/ui/.
+  entry: ui/index.js
+  # The range of @prusa/connect-ui this bundle was built against. The app
+  # refuses a bundle its own version falls outside of.
+  library: ">=0.1.0 <1.0.0"
+  contributes:
+    # The whole of what this bundle may register. A registration the block
+    # does not declare is refused at run time and the app drops this module.
+    # Every entry here has one `host.register` call behind it in
+    # ui/src/index.ts.
+    settings:
+      - id: machines
+        title: Moonraker
+
+# BEGIN driver block. Everything from this line down is written by
+# `make driver-block` from the driver's code, and a test holds it there:
+# the dialect (what an endpoint needs, the models and the state set) and the
+# baseline (what the driver can do for any printer). The host reads both at
+# install, before the process runs.
+driver:
+  dialect: {"brands":["Voron","Rat Rig","Creality"],"needs":"address","models":[{"model":"Klipper","display_name":"Klipper","vendor":"Klipper","artwork":{"media_type":"image/svg+xml","bytes":"PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjAgMTIwIiBmaWxsPSJub25lIiBzdHJva2U9IiM1ZjZiN2EiIHN0cm9rZS13aWR0aD0iNCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIj4KICA8cmVjdCB4PSIxOCIgeT0iMTQiIHdpZHRoPSI4NCIgaGVpZ2h0PSI5MiIgcng9IjYiLz4KICA8cGF0aCBkPSJNMTggMzRoODQiLz4KICA8cmVjdCB4PSI1MCIgeT0iMzQiIHdpZHRoPSIyMCIgaGVpZ2h0PSIxNCIgcng9IjIiLz4KICA8cGF0aCBkPSJNNjAgNDh2MTAiLz4KICA8cGF0aCBkPSJNMzAgODRoNjAiLz4KICA8cGF0aCBkPSJNMzggODRsNC0xMmgzNmw0IDEyIi8+Cjwvc3ZnPgo="}}],"states":{"states":[{"state":"IDLE","display_name":"Idle","accepts":["core.command.start_print","core.command.send_gcode","core.command.reset_printer","core.command.reset","core.command.force_gcode","core.command.send_state_info","core.command.set_nozzle_temperature","core.command.set_bed_temperature","core.command.set_chamber_target_temp","core.command.send_info","core.command.send_file_info","core.command.create_folder","core.command.delete_file","core.command.delete_folder","core.feature.file_upload","core.command.move","core.command.move_z","core.command.move_e","core.command.home","core.command.disable_steppers","core.command.mesh_bed_leveling","core.command.set_speed","core.command.set_flow","core.command.set_chamber_led_intensity","core.command.set_chamber_fan_target","core.command.load_filament","core.command.unload_filament"]},{"state":"PRINTING","display_name":"Printing","accepts":["core.command.pause_print","core.command.stop_print","core.command.send_gcode","core.command.reset_printer","core.command.reset","core.command.force_gcode","core.command.send_state_info","core.command.set_nozzle_temperature","core.command.set_bed_temperature","core.command.set_chamber_target_temp","core.command.send_info","core.command.send_file_info","core.command.create_folder","core.command.delete_file","core.command.delete_folder","core.feature.file_upload","core.command.set_speed","core.command.set_flow","core.command.set_chamber_led_intensity","core.command.set_chamber_fan_target","core.command.cancel_object","core.command.uncancel_object","core.command.dialog_action"]},{"state":"PAUSED","display_name":"Paused","accepts":["core.command.resume_print","core.command.stop_print","core.command.send_gcode","core.command.reset_printer","core.command.reset","core.command.force_gcode","core.command.send_state_info","core.command.set_nozzle_temperature","core.command.set_bed_temperature","core.command.set_chamber_target_temp","core.command.send_info","core.command.send_file_info","core.command.create_folder","core.command.delete_file","core.command.delete_folder","core.feature.file_upload","core.command.move","core.command.move_z","core.command.move_e","core.command.home","core.command.disable_steppers","core.command.set_speed","core.command.set_flow","core.command.set_chamber_led_intensity","core.command.set_chamber_fan_target","core.command.cancel_object","core.command.uncancel_object","core.command.load_filament","core.command.unload_filament","core.command.dialog_action"]},{"state":"FINISHED","display_name":"Finished","accepts":["core.command.start_print","core.command.send_gcode","core.command.reset_printer","core.command.reset","core.command.force_gcode","core.command.set_idle","core.command.send_state_info","core.command.set_nozzle_temperature","core.command.set_bed_temperature","core.command.set_chamber_target_temp","core.command.send_info","core.command.send_file_info","core.command.create_folder","core.command.delete_file","core.command.delete_folder","core.feature.file_upload","core.command.move","core.command.move_z","core.command.move_e","core.command.home","core.command.disable_steppers","core.command.mesh_bed_leveling","core.command.set_speed","core.command.set_flow","core.command.set_chamber_led_intensity","core.command.set_chamber_fan_target","core.command.load_filament","core.command.unload_filament"]},{"state":"STOPPED","display_name":"Stopped","accepts":["core.command.start_print","core.command.send_gcode","core.command.reset_printer","core.command.reset","core.command.force_gcode","core.command.set_idle","core.command.send_state_info","core.command.set_nozzle_temperature","core.command.set_bed_temperature","core.command.set_chamber_target_temp","core.command.send_info","core.command.send_file_info","core.command.create_folder","core.command.delete_file","core.command.delete_folder","core.feature.file_upload","core.command.move","core.command.move_z","core.command.move_e","core.command.home","core.command.disable_steppers","core.command.mesh_bed_leveling","core.command.set_speed","core.command.set_flow","core.command.set_chamber_led_intensity","core.command.set_chamber_fan_target","core.command.load_filament","core.command.unload_filament"]},{"state":"ERROR","display_name":"Error","accepts":["core.command.reset_printer","core.command.reset","core.command.force_gcode","core.command.send_state_info","core.command.set_nozzle_temperature","core.command.set_bed_temperature","core.command.set_chamber_target_temp","core.command.send_info","core.command.send_file_info","core.command.create_folder","core.command.delete_file","core.command.delete_folder","core.feature.file_upload"]},{"state":"BUSY","display_name":"Busy","accepts":["core.command.reset_printer","core.command.reset","core.command.force_gcode","core.command.send_state_info","core.command.set_nozzle_temperature","core.command.set_bed_temperature","core.command.set_chamber_target_temp","core.command.send_info","core.command.send_file_info","core.command.create_folder","core.command.delete_file","core.command.delete_folder","core.feature.file_upload"]}],"transitions":[{"from":"IDLE","to":"PRINTING","verb":"core.command.start_print"},{"from":"FINISHED","to":"PRINTING","verb":"core.command.start_print"},{"from":"STOPPED","to":"PRINTING","verb":"core.command.start_print"},{"from":"ERROR","to":"PRINTING"},{"from":"PRINTING","to":"PAUSED","verb":"core.command.pause_print"},{"from":"PAUSED","to":"PRINTING","verb":"core.command.resume_print"},{"from":"PRINTING","to":"STOPPED","verb":"core.command.stop_print"},{"from":"PAUSED","to":"STOPPED","verb":"core.command.stop_print"},{"from":"PRINTING","to":"FINISHED"},{"from":"PRINTING","to":"ERROR"},{"from":"IDLE","to":"ERROR","verb":"core.command.force_gcode"},{"from":"PRINTING","to":"ERROR","verb":"core.command.force_gcode"},{"from":"PAUSED","to":"ERROR","verb":"core.command.force_gcode"},{"from":"FINISHED","to":"ERROR","verb":"core.command.force_gcode"},{"from":"STOPPED","to":"ERROR","verb":"core.command.force_gcode"},{"from":"FINISHED","to":"IDLE"},{"from":"STOPPED","to":"IDLE"},{"from":"FINISHED","to":"IDLE","verb":"core.command.set_idle"},{"from":"STOPPED","to":"IDLE","verb":"core.command.set_idle"},{"from":"ERROR","to":"IDLE"},{"from":"ERROR","to":"IDLE","verb":"core.command.reset_printer"},{"from":"ERROR","to":"IDLE","verb":"core.command.reset"},{"from":"ERROR","to":"FINISHED"},{"from":"ERROR","to":"STOPPED"},{"from":"ERROR","to":"PAUSED"},{"from":"IDLE","to":"BUSY"},{"from":"PRINTING","to":"BUSY"},{"from":"PAUSED","to":"BUSY"},{"from":"FINISHED","to":"BUSY"},{"from":"STOPPED","to":"BUSY"},{"from":"ERROR","to":"BUSY"},{"from":"IDLE","to":"BUSY","verb":"core.command.reset_printer"},{"from":"IDLE","to":"BUSY","verb":"core.command.reset"},{"from":"PRINTING","to":"BUSY","verb":"core.command.reset_printer"},{"from":"PRINTING","to":"BUSY","verb":"core.command.reset"},{"from":"PAUSED","to":"BUSY","verb":"core.command.reset_printer"},{"from":"PAUSED","to":"BUSY","verb":"core.command.reset"},{"from":"FINISHED","to":"BUSY","verb":"core.command.reset_printer"},{"from":"FINISHED","to":"BUSY","verb":"core.command.reset"},{"from":"STOPPED","to":"BUSY","verb":"core.command.reset_printer"},{"from":"STOPPED","to":"BUSY","verb":"core.command.reset"},{"from":"ERROR","to":"BUSY","verb":"core.command.reset_printer"},{"from":"ERROR","to":"BUSY","verb":"core.command.reset"},{"from":"BUSY","to":"IDLE"},{"from":"BUSY","to":"FINISHED"},{"from":"BUSY","to":"STOPPED"},{"from":"BUSY","to":"ERROR"}]}}
+  baseline: {"core.command.cancel_object":{"flag":true},"core.command.cancel_object#id":{"flag":true,"kind":"integer","required":true,"limit":65535,"has_limit":true,"has_min":true},"core.command.create_folder":{"flag":true},"core.command.delete_file":{"flag":true},"core.command.delete_folder":{"flag":true},"core.command.dialog_action":{"flag":true},"core.command.dialog_action#button":{"flag":true,"kind":"string","required":true},"core.command.dialog_action#dialog_id":{"flag":true,"kind":"integer","required":true,"limit":4294967295,"has_limit":true,"has_min":true},"core.command.disable_steppers":{"flag":true},"core.command.force_gcode":{"flag":true},"core.command.force_gcode#gcode":{"flag":true,"kind":"string","supported":["M112"],"required":true,"limit":256,"has_limit":true},"core.command.home":{"flag":true},"core.command.home#axis":{"flag":true,"kind":"string"},"core.command.load_filament":{"flag":true},"core.command.mesh_bed_leveling":{"flag":true},"core.command.move":{"flag":true},"core.command.move#feedrate":{"flag":true,"kind":"integer","required":true,"limit":60000,"has_limit":true,"min":1,"has_min":true,"unit":"mm/min"},"core.command.move#x":{"flag":true,"kind":"number","limit":5000,"has_limit":true,"min":-5000,"has_min":true,"unit":"mm"},"core.command.move#y":{"flag":true,"kind":"number","limit":5000,"has_limit":true,"min":-5000,"has_min":true,"unit":"mm"},"core.command.move_e":{"flag":true},"core.command.move_e#feedrate":{"flag":true,"kind":"integer","required":true,"limit":60000,"has_limit":true,"min":1,"has_min":true,"unit":"mm/min"},"core.command.move_e#length":{"flag":true,"kind":"number","required":true,"limit":1000,"has_limit":true,"min":-1000,"has_min":true,"unit":"mm"},"core.command.move_z":{"flag":true},"core.command.move_z#distance":{"flag":true,"kind":"number","required":true,"limit":5000,"has_limit":true,"min":-5000,"has_min":true,"unit":"mm"},"core.command.move_z#feedrate":{"flag":true,"kind":"integer","required":true,"limit":6000,"has_limit":true,"min":1,"has_min":true,"unit":"mm/min"},"core.command.pause_print":{"flag":true},"core.command.reset":{"flag":true},"core.command.reset_printer":{"flag":true},"core.command.resume_print":{"flag":true},"core.command.send_file_info":{"flag":true},"core.command.send_gcode":{"flag":true},"core.command.send_gcode#gcode":{"flag":true,"kind":"string","required":true,"limit":256,"has_limit":true},"core.command.send_info":{"flag":true},"core.command.send_state_info":{"flag":true},"core.command.set_bed_temperature":{"flag":true},"core.command.set_bed_temperature#bed_temperature":{"flag":true,"kind":"integer","required":true,"limit":250,"has_limit":true,"has_min":true,"unit":"celsius"},"core.command.set_chamber_fan_target":{"flag":true},"core.command.set_chamber_fan_target#chamber.fan_pwm_target":{"flag":true,"kind":"integer","required":true,"limit":100,"has_limit":true,"has_min":true,"unit":"percent"},"core.command.set_chamber_led_intensity":{"flag":true},"core.command.set_chamber_led_intensity#chamber.led_intensity":{"flag":true,"kind":"integer","required":true,"limit":100,"has_limit":true,"has_min":true,"unit":"percent"},"core.command.set_chamber_target_temp":{"flag":true},"core.command.set_chamber_target_temp#chamber.target_temp":{"flag":true,"kind":"integer","required":true,"limit":250,"has_limit":true,"has_min":true,"unit":"celsius"},"core.command.set_flow":{"flag":true},"core.command.set_flow#flow":{"flag":true,"kind":"number","required":true,"limit":999,"has_limit":true,"min":20,"has_min":true,"unit":"percent"},"core.command.set_idle":{"flag":true},"core.command.set_nozzle_temperature":{"flag":true},"core.command.set_nozzle_temperature#nozzle_temperature":{"flag":true,"kind":"integer","required":true,"limit":500,"has_limit":true,"has_min":true,"unit":"celsius"},"core.command.set_nozzle_temperature#tool":{"flag":true,"kind":"integer","has_min":true},"core.command.set_speed":{"flag":true},"core.command.set_speed#speed":{"flag":true,"kind":"number","required":true,"limit":999,"has_limit":true,"min":20,"has_min":true,"unit":"percent"},"core.command.start_print":{"flag":true},"core.command.start_print#path":{"flag":true,"kind":"string","required":true},"core.command.stop_print":{"flag":true},"core.command.uncancel_object":{"flag":true},"core.command.uncancel_object#id":{"flag":true,"kind":"integer","required":true,"limit":65535,"has_limit":true,"has_min":true},"core.command.unload_filament":{"flag":true},"core.feature.file_upload":{"flag":true}}

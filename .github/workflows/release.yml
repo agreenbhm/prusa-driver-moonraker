@@ -147,7 +147,8 @@ jobs:
           path: dist/prusa-connect-moonraker_*_linux_${{ matrix.arch }}
           retention-days: 7
 
-  # The Moonraker page, packed the way `prusa-connect module add -from` reads it.
+  # The Moonraker page, packed the way `prusa-connect module add -from` reads it,
+  # and the driver module built with it.
   module:
     name: Moonraker page
     needs: [ verify ]
@@ -187,11 +188,27 @@ jobs:
           # Packed by entry name. An archive with a "./" entry is refused by module add.
           (cd module/ui/dist && tar -czf "$GITHUB_WORKSPACE/out/moonraker-module_${VERSION}.tar.gz" -- *)
 
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      # The driver in a process of its own, with the same page, which a stock
+      # server installs and updates with no rebuild. It counts its own versions
+      # in module/driver.yaml, because the server refuses a prerelease there.
+      - name: Pack the driver module
+        run: |
+          set -eu
+          version=$(sed -n 's/^version:[[:space:]]*//p' module/driver.yaml | head -n 1)
+          sh scripts/pack-module.sh "$version" module/ui/dist "$RUNNER_TEMP/driver-module"
+          cp "$RUNNER_TEMP/driver-module/moonraker-driver-module_${version}.tar.gz" out/
+
       - name: Upload the bundle
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: module
-          path: out/moonraker-module_*.tar.gz
+          path: out/moonraker-*module_*.tar.gz
           retention-days: 7
 
   publish:
@@ -232,6 +249,7 @@ jobs:
               echo "prusa-connect-moonraker_${VERSION}_linux_${arch}"
             done
             echo "moonraker-module_${VERSION}.tar.gz"
+            echo "moonraker-driver-module_$(sed -n 's/^version:[[:space:]]*//p' module/driver.yaml | head -n 1).tar.gz"
           } | sort > "$RUNNER_TEMP/expected"
           (cd assets && printf '%s\n' * | sort) > "$RUNNER_TEMP/found"
           diff "$RUNNER_TEMP/expected" "$RUNNER_TEMP/found"

@@ -1,4 +1,4 @@
-.PHONY: release test lint build embedded-app sim update-core test-scripts test-smoke
+.PHONY: release test lint build embedded-app sim update-core test-scripts test-smoke driver-block module
 
 test:
 	go test -race ./...
@@ -24,6 +24,29 @@ embedded-app:
 
 sim:
 	go run ./driver/cmd/moonraker-sim
+
+# Rewrites the driver block at the end of module/driver.yaml from the driver's
+# code: its dialect and its baseline. A driver module's server reads the block at
+# install and never asks the process, so run this after changing either. A test
+# fails while the file and the code disagree.
+driver-block:
+	@sed '/^# BEGIN driver block/,$$d' module/driver.yaml > module/driver.yaml.tmp
+	@sed -n '/^# BEGIN driver block/,/^driver:/p' module/driver.yaml | sed '$$d' >> module/driver.yaml.tmp
+	@go run ./driver/cmd/moonraker-module -driver-block >> module/driver.yaml.tmp
+	@mv module/driver.yaml.tmp module/driver.yaml
+
+# The driver module release: the driver in a process of its own, with the
+# settings page, which a stock Prusa Connect server installs and updates with no
+# rebuild. Builds the page if it is missing, then writes bin/module/moonraker/
+# and bin/module/moonraker-driver-module_<version>.tar.gz and prints its sha256.
+MODULE_VERSION = $(shell sed -n 's/^version:[[:space:]]*//p' module/driver.yaml | head -n 1)
+
+module:
+	@if [ ! -f module/ui/dist/ui/index.js ]; then \
+		$(MAKE) -C prusa-connect client-sdk-build client-ui-build && \
+		(cd module/ui && pnpm install --frozen-lockfile && pnpm run build); \
+	fi
+	sh scripts/pack-module.sh "$(MODULE_VERSION)" module/ui/dist bin/module
 
 update-core:
 	git submodule update --remote prusa-connect

@@ -56,9 +56,10 @@ assert_contains "vuln runs govulncheck" "$(job_block "$wf" vuln)" "govulncheck"
 assert_contains "workflows runs actionlint" "$(job_block "$wf" workflows)" "actionlint"
 assert_contains "test runs the race detector" "$(job_block "$wf" test)" "go test -race ./..."
 assert_contains "lint runs golangci-lint" "$(job_block "$wf" lint)" "golangci-lint"
+assert_contains "module packs the release" "$(job_block "$wf" module)" "scripts/pack-module.sh"
 
 # No job may skip, so the jobs carry no condition that could skip them.
-for job in web-app lint test ui build vuln dockerfile-sync workflows scripts image; do
+for job in web-app lint test ui build module vuln dockerfile-sync workflows scripts image; do
 	assert_eq "$job has no job-level if" "" "$(job_if "$wf" "$job")"
 done
 
@@ -67,7 +68,7 @@ ok_block=$(job_block "$wf" ci-ok)
 assert_contains "ci-ok runs check-needs.sh" "$ok_block" "scripts/check-needs.sh"
 assert_contains "ci-ok passes the needs context as JSON" "$ok_block" "toJSON(needs)"
 ok_needs=$(job_needs "$wf" ci-ok | tr '\n' ' ')
-for job in web-app lint test ui build vuln dockerfile-sync workflows scripts image; do
+for job in web-app lint test ui build module vuln dockerfile-sync workflows scripts image; do
 	assert_contains "ci-ok needs $job" "$ok_needs" "$job"
 done
 

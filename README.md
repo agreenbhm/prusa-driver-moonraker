@@ -52,6 +52,39 @@ Run the same command again to upgrade.
 
 Back up before you upgrade. This is not an official Prusa release, so Prusa Connect's built-in upgrade and its automatic backups are off. Copy `~/prusa-connect/config` and `~/prusa-connect/storage`.
 
+### Driver module on a stock server
+
+The driver also ships as a driver module: the driver runs in a process of its own, which an unmodified Prusa Connect server (0.1.0-beta.3 or later, such as the `ghcr.io/prusa3d/prusa-connect` image) launches and talks to. You update the driver by installing a newer module, without rebuilding or replacing the server. Each release attaches it as `moonraker-driver-module_<version>.tar.gz`, and `make module` builds the same archive locally.
+
+Install it with the server's API, which takes effect at once. Use the archive's URL and its SHA-256 from the release's `SHA256SUMS`:
+
+```sh
+curl -X POST http://<server>:8080/api/v1/modules -H 'Content-Type: application/json' -d '{
+  "module": "github.com/agreenbhm/prusa-driver-moonraker",
+  "version": "<version>",
+  "from": "https://github.com/agreenbhm/prusa-driver-moonraker/releases/download/<tag>/moonraker-driver-module_<version>.tar.gz",
+  "sha256": "<sha256>",
+  "approve": true
+}'
+```
+
+Add `Authorization` the way your server asks for it. On the server's own host you can install from a file instead, then restart the server:
+
+```sh
+prusa-connect module add github.com/agreenbhm/prusa-driver-moonraker@<version> \
+  -from moonraker-driver-module_<version>.tar.gz -approve
+```
+
+To update, install the newer version the same way. The server swaps the driver process once its printers stop printing. The Moonraker page and adding printers work as below.
+
+The module counts its own versions (`0.1.0`, `0.1.1`, …) in `module/driver.yaml`, apart from the driver's `-betaN` tags, because the server refuses a prerelease version from a module's process. Raise it for every module release.
+
+Limits of the module, from the server's side:
+
+- The server lists every command the driver supports for each printer, not only the ones that printer has. The driver still refuses a command the printer cannot run.
+- If the driver process stops during a print the server is sending to the printer, that print is lost. A print that is already on the printer carries on.
+- Don't install it on a server built with this driver (the Docker image and install script above). Both use the connector name `moonraker`.
+
 ### Remove
 
 Docker: `docker compose down -v` also deletes the volumes, so back them up first.
@@ -109,6 +142,7 @@ Loading and unloading filament require the macros `LOAD_FILAMENT` and `UNLOAD_FI
 ```
 driver/              the driver, built against prusa-connect/sdk only
 driver/moonrakersim  a fake Moonraker for the tests
+driver/cmd/moonraker-module  the driver as a driver module (module/driver.yaml)
 module/              the Moonraker page, a Svelte bundle
 prusa-connect/       the Prusa Connect core, a git submodule
 ```
@@ -118,6 +152,8 @@ make test           # go test -race ./...
 make lint           # golangci-lint run ./...
 make build          # build bin/server-moonraker
 make sim            # run the fake Moonraker on a local port
+make module         # build the driver module release under bin/module
+make driver-block   # rewrite the driver block of module/driver.yaml
 make update-core    # move the submodule to its latest commit
 make test-scripts   # tests of the scripts and workflows, and shellcheck
 ```
