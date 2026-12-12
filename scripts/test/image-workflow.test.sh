@@ -66,7 +66,10 @@ assert_contains "the last step moves the floating tags" "$last_step" "floating t
 floating=$(printf '%s\n' "$publish" | awk '/name: Move the floating tags/ { p = 1 } p { print }')
 assert_contains "the floating step runs only when move-tags is set" "$floating" "if: inputs.move-tags"
 assert_contains "the floating step reads the tags through the API" "$floating" "gh api"
-assert_contains "the floating step uses floating-tags.sh" "$floating" "scripts/floating-tags.sh"
+assert_contains "the floating step uses the kept floating-tags.sh" "$floating" '"$RUNNER_TEMP/floating-tags.sh"'
+kept=$(line_of 'cp scripts/floating-tags.sh "$RUNNER_TEMP/floating-tags.sh"')
+before "floating-tags.sh is kept from the trusted checkout" "$trusted" "$kept"
+before "floating-tags.sh is kept before the checkout of the tag" "$kept" "$tag_checkout"
 assert_not_contains "the floating step needs no git credentials" "$floating" "git fetch"
 before "the floating step comes after signing" "$(line_of 'cosign sign --yes')" "$(line_of 'Move the floating tags')"
 
