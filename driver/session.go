@@ -26,8 +26,8 @@ const (
 	readDeadline = 60 * time.Second
 	pingInterval = 20 * time.Second
 	pingTimeout  = 10 * time.Second
-	// cardPoll is how often a print whose figures come from virtual_sdcard is
-	// asked for them again. See prints.readsCard.
+	// cardPoll is how often a print's progress figures are asked for again.
+	// See Session.askProgress.
 	cardPoll = 5 * time.Second
 )
 
@@ -216,6 +216,9 @@ type Session struct {
 	// cardAsking is true while a question askCard sent is unanswered. Reader
 	// only.
 	cardAsking bool
+	// readingLogged is the print whose figures noteReading last logged at
+	// Info. Reader only.
+	readingLogged string
 }
 
 var _ connectorapi.Session = (*Session)(nil)
@@ -881,7 +884,7 @@ func (s *Session) read() {
 	for {
 		select {
 		case <-cardTicker.C:
-			s.askCard()
+			s.askProgress()
 		case message := <-incoming:
 			if message.err != nil {
 				s.log.Debug("the machine's connection ended", "error", message.err.Error())
@@ -1068,27 +1071,41 @@ func (s *Session) noteProgressSource(status map[string]json.RawMessage) {
 		"virtual_sdcard.progress", string(objects[objectVirtualSDCard]["progress"]))
 }
 
-// askCard asks for virtual_sdcard again while a print reads its figures from
-// it, one question at a time. Creality's virtual_sdcard changes in place, so
-// its subscription reports the progress and time left of the opening reading
-// and never again; the SparkX i8 held both until the driver reconnected. A
-// machine whose subscription does report the changes answers with what it
-// already sent, which writes nothing new. It runs on the reader goroutine, as
-// the reply does, which is why cardAsking needs no lock.
-func (s *Session) askCard() {
-	if s.cardAsking || s.rejoining || !s.reader.prints.readsCard() {
+// progressObjects are what askProgress asks for. Klipper answers a query
+// for an object the machine does not have by leaving it out, so a machine
+// without display_status or virtual_sdcard is asked for it all the same.
+var progressObjects = []string{objectPrintStats, objectDisplayStatus, objectVirtualSDCard}
+
+// askProgress asks for the print's figures again while a print is on the bed,
+// one question at a time, whatever the subscription reports. A SparkX i8's
+// subscription reports display_status and virtual_sdcard in its opening
+// reading and not after, so its progress and time left held until the driver
+// reconnected. A machine whose subscription does report them answers with
+// what it already sent. It runs on the reader goroutine, as the reply does,
+// which is why cardAsking needs no lock.
+func (s *Session) askProgress() {
+	if s.cardAsking || s.rejoining || !s.reader.prints.printing() {
 		return
 	}
 
 	s.cardAsking = true
 
-	err := s.send(methodObjectsQuery, objectsParam([]string{objectVirtualSDCard}), func(frame rpcFrame) {
+	err := s.send(methodObjectsQuery, objectsParam(progressObjects), func(frame rpcFrame) {
 		s.cardAsking = false
 
 		var reading statusReply
 		if frame.Error != nil || json.Unmarshal(frame.Result, &reading) != nil {
+			reason := "an answer that is not a reading"
+			if frame.Error != nil {
+				reason = frame.Error.Message
+			}
+
+			s.log.Debug("the print's progress could not be asked for", "error", reason)
+
 			return
 		}
+
+		s.noteReading(reading.Status)
 
 		for _, patch := range s.reader.patchesFrom(reading.Status, reading.EventTime, time.Now()) {
 			s.report(patch)
@@ -1099,6 +1116,29 @@ func (s *Session) askCard() {
 	if err != nil {
 		s.cardAsking = false
 	}
+}
+
+// noteReading logs the progress figures a machine answered with: once per
+// print at Info, so a progress that reads wrong can be traced to what the
+// machine said without turning on debug, and on every answer at Debug.
+func (s *Session) noteReading(status map[string]json.RawMessage) {
+	objects := objectFields(status)
+	card, display := objects[objectVirtualSDCard], objects[objectDisplayStatus]
+	attrs := []any{
+		"display_status.progress", string(display["progress"]),
+		"virtual_sdcard.progress", string(card["progress"]),
+		"virtual_sdcard.time_remaining", string(card["time_remaining"]),
+		"print_stats.print_duration", string(objects[objectPrintStats]["print_duration"]),
+	}
+
+	if id := s.reader.prints.id; id != s.readingLogged {
+		s.readingLogged = id
+		s.log.Info("the printer's progress figures", attrs...)
+
+		return
+	}
+
+	s.log.Debug("the printer's progress figures", attrs...)
 }
 
 // askEstimate asks for the estimate of the file now printing, once. It runs on

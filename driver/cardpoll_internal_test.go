@@ -102,11 +102,11 @@ func TestACrealityCardThatNeverReportsIsAskedAgain(t *testing.T) {
 	awaitPaths(t, session, map[string]string{jobProgressPath: "60.5", jobTimeRemainingPath: "6960"})
 }
 
-// A machine whose virtual_sdcard is Klipper's own has no time left of its
-// own, and its subscription reports display_status as it moves, so it is
-// neither asked again nor read any differently: time left is the slicer's
-// estimate scaled by display_status.
-func TestAStockMachineIsNotAskedForItsCard(t *testing.T) {
+// A machine whose display_status and virtual_sdcard are Klipper's own is
+// asked again too, and its figures read as they always have: progress from
+// display_status, time left from the slicer's estimate scaled by it, since
+// Klipper's virtual_sdcard has no time left of its own.
+func TestAStockMachineReadsAsBeforeWhenAskedAgain(t *testing.T) {
 	t.Parallel()
 
 	status := moonrakersim.DefaultStatus()
@@ -125,11 +125,52 @@ func TestAStockMachineIsNotAskedForItsCard(t *testing.T) {
 	session := connectPolling(t, host)
 	awaitPaths(t, session, map[string]string{jobProgressPath: "25", jobTimeRemainingPath: "750"})
 
-	before := len(host.Requests("printer.objects.query"))
+	host.Set(map[string]map[string]any{"display_status": {"progress": 0.5}})
+	awaitPaths(t, session, map[string]string{jobProgressPath: "50", jobTimeRemainingPath: "500"})
+}
+
+// A machine whose display_status never reports after the opening reading
+// either, the other way the SparkX i8 could hold its figures, has its
+// progress asked for again.
+func TestADisplayStatusThatNeverReportsIsAskedAgain(t *testing.T) {
+	t.Parallel()
+
+	status := moonrakersim.DefaultStatus()
+	status["print_stats"] = map[string]any{
+		"state": "printing", "filename": "models/part.gcode", "print_duration": 100.0,
+	}
+	status["display_status"] = map[string]any{"progress": 0.25, "message": nil}
+
+	host, err := moonrakersim.Start(t.Context(), moonrakersim.Options{
+		Status: status, EstimatedTime: 1000,
+		Objects: []string{
+			"configfile", "display_status", "extruder", "gcode", "gcode_move",
+			"heater_bed", "heaters", "pause_resume", "print_stats", "toolhead", "webhooks",
+		},
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = host.Close() })
+
+	session := connectPolling(t, host)
+	awaitPaths(t, session, map[string]string{jobProgressPath: "25"})
+
+	host.Set(map[string]map[string]any{"display_status": {"progress": 0.7}})
+	awaitPaths(t, session, map[string]string{jobProgressPath: "70", jobTimeRemainingPath: "300"})
+}
+
+// A print that has ended is not asked about.
+func TestAnIdleMachineIsNotAskedForItsProgress(t *testing.T) {
+	t.Parallel()
+
+	host, err := moonrakersim.Start(t.Context(), moonrakersim.Options{})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = host.Close() })
+
+	connectPolling(t, host)
+	asked := len(host.Requests("printer.objects.query"))
 
 	time.Sleep(10 * fastCardPoll)
-	require.Len(t, host.Requests("printer.objects.query"), before,
-		"a machine whose subscription reports its progress is not asked for virtual_sdcard")
+	require.Len(t, host.Requests("printer.objects.query"), asked, "an idle machine is not asked again")
 }
 
 // A Creality machine that reports Klipper's fraction keeps display_status for

@@ -344,6 +344,26 @@ func TestAPercentCardIsKnownInTheFirstPercent(t *testing.T) {
 	assert.Equal(t, "0.5", progressIn(patches))
 }
 
+// Later in a print the SparkX i8 reported display_status as a percent and
+// virtual_sdcard as Klipper's fraction, the other way round from earlier in
+// the same print. Each figure's unit is read from the figure, so both read
+// as the same 70.3%, and a machine whose virtual_sdcard was a percent earlier
+// is not read as 0.7% once it is a fraction.
+func TestTheSparkXSwappingUnitsMidPrintStaysRight(t *testing.T) {
+	t.Parallel()
+
+	held := &reader{}
+	patches := held.patchesFrom(reading(printingFrame(`, "display_status": {"progress": 0.24},`+
+		` "virtual_sdcard": {"progress": 44.2277, "file_position": 3000000, "file_size": 9000000,`+
+		` "time_remaining": 11049}`), t), 0, time.Unix(0, 0))
+	assert.Equal(t, "44.23", progressIn(patches))
+
+	patches = held.patchesFrom(reading(`{"display_status": {"progress": 70.318198379688056},`+
+		` "virtual_sdcard": {"progress": 0.70318198379688057, "file_position": 6300000}}`, t),
+		0, time.Unix(0, 0))
+	assert.Equal(t, "70.32", progressIn(patches))
+}
+
 // At the very start of a print nothing tells the two apart, and the machine is
 // read as stock Klipper until something does.
 func TestACardAtTheStartOfAPrintIsNotYetAPercent(t *testing.T) {
@@ -354,5 +374,5 @@ func TestACardAtTheStartOfAPrintIsNotYetAPercent(t *testing.T) {
 		` "virtual_sdcard": {"progress": 0, "file_position": 0, "file_size": 10000000}`), t),
 		0, time.Unix(0, 0))
 	assert.Equal(t, "0", progressIn(patches))
-	assert.False(t, held.prints.percentCard)
+	assert.False(t, held.prints.cardIsPercent())
 }

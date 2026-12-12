@@ -119,18 +119,16 @@ type prints struct {
 	requested          string
 	estimateGeneration uint64
 
-	// displayProgress is whether the machine reports display_status.progress.
-	// That figure follows the slicer's M73 and falls back to the file position
-	// itself, so it is the one read when there is one; a machine without a
-	// display_status section reports progress only as virtual_sdcard.progress.
-	displayProgress bool
-	// percentCard is whether the machine's virtual_sdcard.progress is a
-	// percent, which some Creality machines report (the SparkX i8 does) in
-	// place of Klipper's fraction. It is learned from the readings, never
-	// from the vendor, because other Creality machines report the fraction.
+	// display and card are the last display_status.progress and
+	// virtual_sdcard.progress heard, as the machine sent them, valid when the
+	// matching Known is true. Moonraker sends only what changed, so the choice
+	// between the two is made over the last of each, not over one reading.
+	display      float64
+	displayKnown bool
+	card         float64
+	cardKnown    bool
 	// cardPosition and cardSize are the last file_position and file_size
-	// heard, which tell the two apart.
-	percentCard  bool
+	// heard, which tell a virtual_sdcard percent from Klipper's fraction.
 	cardPosition float64
 	cardSize     float64
 	// cardRemaining is the time left the machine's own virtual_sdcard reports,
@@ -166,41 +164,52 @@ func (p *prints) wantEstimate() (string, bool) {
 	return p.file, true
 }
 
-// progressReading is the print's progress in this reading, as Klipper's
-// fraction, or nil when the reading carries none. display_status.progress is
-// preferred; virtual_sdcard.progress stands in on a machine that has no
-// display_status, which is a configuration without [display_status] or
-// [display].
+// progressReading is the print's progress after this reading, as Klipper's
+// fraction, or nil when the reading carries neither progress figure.
+//
+// display_status.progress is stock Klipper's figure: the slicer's M73, or
+// the share of the file read when M73 is stale. Some Creality machines (the
+// SparkX i8) report virtual_sdcard.progress as a percent of the slicer's
+// estimate, the figure the printer's own screen shows, and leave
+// display_status behind it; that percent wins. Neither unit is fixed on such
+// a machine: the SparkX i8 has reported display_status at 0.24 with
+// virtual_sdcard at 44.2, and later in a print display_status at 70.3 with
+// virtual_sdcard at 0.703. So each figure's unit is read from the figure
+// every time, never learned once.
 func (p *prints) progressReading(objects map[string]map[string]json.RawMessage) json.RawMessage {
-	card := objects[objectVirtualSDCard]
-	p.learnCardUnit(card)
+	card, display := objects[objectVirtualSDCard], objects[objectDisplayStatus]
+	p.noteCard(card)
 
-	// Such a machine's display_status.progress stays where it is for most of a
-	// print, or falls back to virtual_sdcard's percent when the slicer's M73
-	// has gone stale, and its virtual_sdcard.progress is the figure the
-	// printer's own screen shows: a percent of the slicer's estimate.
-	if p.percentCard {
+	heardDisplay := json.Unmarshal(display["progress"], &p.display) == nil
+	heardCard := json.Unmarshal(card["progress"], &p.card) == nil
+	p.displayKnown = p.displayKnown || heardDisplay
+	p.cardKnown = p.cardKnown || heardCard
+
+	// A reading that changes only the figure not followed changes nothing.
+	switch {
+	case p.cardKnown && p.cardIsPercent():
+		if !heardCard {
+			return nil
+		}
+
 		p.source = progressFromPercentCard
 
-		return percentAsFraction(card["progress"])
-	}
+		return fraction(p.card / percent)
+	case p.displayKnown:
+		if !heardDisplay {
+			return nil
+		}
 
-	if raw := objects[objectDisplayStatus]["progress"]; len(raw) > 0 {
-		p.displayProgress = true
 		p.source = progressFromDisplay
 
-		return progressAsFraction(raw)
-	}
+		return fraction(asFraction(p.display))
+	case heardCard:
+		p.source = progressFromCard
 
-	if p.displayProgress {
+		return fraction(asFraction(p.card))
+	default:
 		return nil
 	}
-
-	if len(card["progress"]) > 0 {
-		p.source = progressFromCard
-	}
-
-	return progressAsFraction(card["progress"])
 }
 
 // The figures progress is read from, for the log line that says which one a
@@ -217,27 +226,24 @@ const (
 // times it, give or take how far time and bytes part company.
 const percentCardRatio = 10
 
-// learnCardUnit decides from a virtual_sdcard reading whether the machine
-// reports its progress in percent. A figure above one is a percent, since a
-// fraction never passes one. Below that, a figure far above the share of the
-// file already read is a percent too, which settles it from the first reading
-// of a print instead of after its first 1%. Once a percent, always: the unit
-// is the firmware's, not the print's.
-func (p *prints) learnCardUnit(card map[string]json.RawMessage) {
+// noteCard keeps the file position, size and time left of a virtual_sdcard
+// reading.
+func (p *prints) noteCard(card map[string]json.RawMessage) {
 	_ = json.Unmarshal(card["file_position"], &p.cardPosition)
 	_ = json.Unmarshal(card["file_size"], &p.cardSize)
 
 	if json.Unmarshal(card["time_remaining"], &p.cardRemaining) == nil {
 		p.cardRemainingKnown = true
 	}
+}
 
-	if p.percentCard {
-		return
-	}
-
-	var progress float64
-	if json.Unmarshal(card["progress"], &progress) != nil {
-		return
+// cardIsPercent reports whether the last virtual_sdcard.progress is a
+// percent. A figure above one is, since a fraction never passes one. Below
+// that, a figure far above the share of the file already read is a percent
+// too, which tells them apart from the first reading of a print.
+func (p *prints) cardIsPercent() bool {
+	if p.card > 1 {
+		return true
 	}
 
 	read := 0.0
@@ -245,47 +251,27 @@ func (p *prints) learnCardUnit(card map[string]json.RawMessage) {
 		read = p.cardPosition / p.cardSize
 	}
 
-	p.percentCard = progress > 1 || (read > 0 && progress > read*percentCardRatio)
+	return read > 0 && p.card > read*percentCardRatio
 }
 
-// progressAsFraction reads a progress from either object as Klipper's
-// fraction, held between zero and one. A fraction never passes one, so a
-// figure that does is a percent from a Klipper fork this driver did not
-// recognise, and is read as one. Anything but a number is no reading.
-func progressAsFraction(raw json.RawMessage) json.RawMessage {
-	var value float64
-	if len(raw) == 0 || json.Unmarshal(raw, &value) != nil {
-		return nil
-	}
-
+// asFraction reads a progress as Klipper's fraction. A fraction never passes
+// one, so a figure that does is a percent.
+func asFraction(value float64) float64 {
 	if value > 1 {
-		return percentAsFraction(raw)
+		return value / percent
 	}
 
-	return json.RawMessage(strconv.FormatFloat(max(value, 0), 'f', -1, 64))
+	return value
 }
 
-// percentAsFraction reads a progress the machine reported in percent as
-// Klipper's fraction, held between zero and one. Anything but a number is no
-// reading.
-func percentAsFraction(raw json.RawMessage) json.RawMessage {
-	var value float64
-	if len(raw) == 0 || json.Unmarshal(raw, &value) != nil {
-		return nil
-	}
-
-	return json.RawMessage(strconv.FormatFloat(min(max(value/percent, 0), 1), 'f', -1, 64))
+// fraction is a progress held between zero and one, as a reading.
+func fraction(value float64) json.RawMessage {
+	return json.RawMessage(strconv.FormatFloat(min(max(value, 0), 1), 'f', -1, 64))
 }
 
-// readsCard reports whether this print's figures come from virtual_sdcard:
-// its progress, or the machine's own time left. Creality's virtual_sdcard
-// changes in place, and Moonraker's subscription reports none of those
-// changes after its opening reading, so such a print has to be asked for its
-// figures again while it lasts.
-func (p *prints) readsCard() bool {
-	return p.id != "" &&
-		(p.percentCard || p.source == progressFromCard || p.cardRemainingKnown)
-}
+// printing reports whether a print is on the bed, which is when the session
+// asks for its figures again. See Session.askProgress.
+func (p *prints) printing() bool { return p.id != "" }
 
 // minExtrapolated is the progress below which the time printed says too little
 // about the whole print to extrapolate a remaining time from it.
@@ -495,7 +481,7 @@ func (p *prints) appendJob(
 	}
 	// The last print's progress and remaining time are not this one's.
 	p.progressKnown, p.durationKnown, p.remainingKnown = false, false, false
-	p.cardRemainingKnown = false
+	p.cardRemainingKnown, p.displayKnown, p.cardKnown = false, false, false
 
 	out = appendText(out, jobIDPath, p.id)
 
