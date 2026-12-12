@@ -12,6 +12,11 @@ refusal. Name the route and the setting key, never a function or a file.
 ### Fixed
 
 - Moonraker: a printer that reports `display_status.progress` in percent (a SPARKX i8 did) no longer shows progress 100 times too high, such as 3,483%, or a remaining time of 0. Progress above 1 from either `display_status` or `virtual_sdcard` is read as a percent, and progress always stays between 0% and 100%.
+- Moonraker: a Creality printer is recognised by its `virtual_sdcard.progress` being a percent, not only by Creality's extra `virtual_sdcard` fields, so its progress follows the printer's own figure even when those fields are missing.
+
+### Added
+
+- Moonraker: the log says which figure a printer's progress follows (`display_status.progress` or `virtual_sdcard.progress`), with the two values that decided it, whenever that changes.
 
 ## 0.1.0-beta5 - 2026-12-12
 

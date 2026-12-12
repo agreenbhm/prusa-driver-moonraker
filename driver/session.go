@@ -201,6 +201,10 @@ type Session struct {
 
 	dropped atomic.Uint64
 	refused atomic.Uint64
+
+	// progressSource is the figure the log last said progress follows. Reader
+	// only.
+	progressSource string
 }
 
 var _ connectorapi.Session = (*Session)(nil)
@@ -311,6 +315,7 @@ func (s *Session) handshake(ctx context.Context, offered connectorapi.Set) (conn
 
 	s.reader.heads.count = len(extruders)
 	opened := s.reader.patchesFrom(opening.Status, opening.EventTime, time.Now())
+	s.noteProgressSource(opening.Status)
 
 	var remembered []string
 	if s.paths != nil {
@@ -1027,7 +1032,24 @@ func (s *Session) update(params json.RawMessage) {
 		s.report(patch)
 	}
 
+	s.noteProgressSource(status)
 	s.askEstimate()
+}
+
+// noteProgressSource logs which figure the machine's progress follows when it
+// changes, with the two figures of the reading that changed it, so a progress
+// that reads wrong can be traced to what the machine sent.
+func (s *Session) noteProgressSource(status map[string]json.RawMessage) {
+	source := s.reader.prints.source
+	if source == "" || source == s.progressSource {
+		return
+	}
+
+	s.progressSource = source
+	objects := objectFields(status)
+	s.log.Info("progress follows "+source,
+		"display_status.progress", string(objects[objectDisplayStatus]["progress"]),
+		"virtual_sdcard.progress", string(objects[objectVirtualSDCard]["progress"]))
 }
 
 // askEstimate asks for the estimate of the file now printing, once. It runs on

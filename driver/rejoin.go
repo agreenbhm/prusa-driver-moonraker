@@ -115,6 +115,8 @@ func (s *Session) resubscribe() {
 			s.report(patch)
 		}
 
+		s.noteProgressSource(opening.Status)
+
 		s.askEstimate()
 	})
 	if err != nil {

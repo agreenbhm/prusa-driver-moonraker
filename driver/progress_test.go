@@ -108,3 +108,32 @@ func TestProgressFromLiveUpdatesStaysWithinTheWholePrint(t *testing.T) {
 	}, "100")
 	requireWholePercent(t, seen)
 }
+
+// A Creality machine whose readings carry none of Creality's own
+// virtual_sdcard fields is still known by its virtual_sdcard percent. Its
+// display_status falls back to that percent while the slicer's M73 is stale,
+// which is how the SparkX i8 reported 34.83 and the driver wrote 3483; once
+// the percent is heard, display_status is no longer read.
+func TestAVirtualSDCardPercentMarksACrealityMachine(t *testing.T) {
+	t.Parallel()
+
+	status := moonrakersim.DefaultStatus()
+	status["print_stats"] = map[string]any{
+		"state": "printing", "filename": "models/part.gcode", "print_duration": 1.0,
+	}
+	status["display_status"] = map[string]any{"progress": 34.8306, "message": nil}
+	status["virtual_sdcard"] = map[string]any{"progress": 34.8306, "is_active": true}
+	machine := startMachine(t, moonrakersim.Options{Status: status, EstimatedTime: 1000})
+	seen := progressRun(t, machine, []map[string]map[string]any{
+		{"display_status": {"progress": 0.24}},
+		{"virtual_sdcard": {"progress": 44.2}},
+		{"display_status": {"progress": 0.25}},
+	}, "44.2")
+	requireWholePercent(t, seen)
+
+	for _, value := range seen {
+		if value == 24 {
+			t.Fatalf("/job/progress went %v: display_status was read on a Creality machine", seen)
+		}
+	}
+}
