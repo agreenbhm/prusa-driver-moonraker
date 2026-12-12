@@ -7,6 +7,13 @@ Write the entry in the same change as the code. One bullet per behaviour a
 person outside this repository can observe: a route, a setting, a screen, a
 refusal. Name the route and the setting key, never a function or a file.
 
+## 0.1.0-beta7 - 2026-12-12
+
+### Fixed
+
+- Moonraker: a printer whose `virtual_sdcard` progress never arrives through Moonraker's subscription after the first reading (a SPARKX i8 did) no longer holds its progress and remaining time at the values read when the server connected. While such a printer prints, the module asks for `virtual_sdcard` again every 5 seconds.
+- Moonraker: a printer whose `virtual_sdcard` reports its own `time_remaining` (Creality machines) shows that remaining time, the figure on the printer's own screen, instead of one worked out from the slicer's estimate. Printers without that field are unchanged.
+
 ## 0.1.0-beta6 - 2026-12-12
 
 ### Fixed
