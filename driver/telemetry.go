@@ -124,9 +124,15 @@ type prints struct {
 	// itself, so it is the one read when there is one; a machine without a
 	// display_status section reports progress only as virtual_sdcard.progress.
 	displayProgress bool
-	// crealityCard is whether the machine's virtual_sdcard is Creality's, which
-	// reports progress in percent and is the figure read on such a machine.
-	crealityCard bool
+	// percentCard is whether the machine's virtual_sdcard.progress is a
+	// percent, which some Creality machines report (the SparkX i8 does) in
+	// place of Klipper's fraction. It is learned from the readings, never
+	// from the vendor, because other Creality machines report the fraction.
+	// cardPosition and cardSize are the last file_position and file_size
+	// heard, which tell the two apart.
+	percentCard  bool
+	cardPosition float64
+	cardSize     float64
 	// source is the figure progress was last read from, one of the
 	// progressFrom names, empty until a reading carries one.
 	source string
@@ -161,16 +167,14 @@ func (p *prints) wantEstimate() (string, bool) {
 // [display].
 func (p *prints) progressReading(objects map[string]map[string]json.RawMessage) json.RawMessage {
 	card := objects[objectVirtualSDCard]
-	if crealityCard(card) || overAFraction(card["progress"]) {
-		p.crealityCard = true
-	}
+	p.learnCardUnit(card)
 
-	// Creality's display_status.progress stays where it is for most of a
+	// Such a machine's display_status.progress stays where it is for most of a
 	// print, or falls back to virtual_sdcard's percent when the slicer's M73
 	// has gone stale, and its virtual_sdcard.progress is the figure the
 	// printer's own screen shows: a percent of the slicer's estimate.
-	if p.crealityCard {
-		p.source = progressFromCreality
+	if p.percentCard {
+		p.source = progressFromPercentCard
 
 		return percentAsFraction(card["progress"])
 	}
@@ -196,18 +200,42 @@ func (p *prints) progressReading(objects map[string]map[string]json.RawMessage) 
 // The figures progress is read from, for the log line that says which one a
 // machine's progress follows.
 const (
-	progressFromCreality = "virtual_sdcard.progress, in percent"
-	progressFromDisplay  = "display_status.progress"
-	progressFromCard     = "virtual_sdcard.progress"
+	progressFromPercentCard = "virtual_sdcard.progress, in percent"
+	progressFromDisplay     = "display_status.progress"
+	progressFromCard        = "virtual_sdcard.progress"
 )
 
-// overAFraction reports whether a progress figure is above one. Klipper's own
-// virtual_sdcard reports a fraction, so one above it is a percent from a fork
-// that reports the figure its screen shows, as Creality's does.
-func overAFraction(raw json.RawMessage) bool {
-	var value float64
+// percentCardRatio is how far above the share of the file read a
+// virtual_sdcard.progress has to be to be a percent. Klipper's fraction is
+// that share itself; a percent of the slicer's estimate is about a hundred
+// times it, give or take how far time and bytes part company.
+const percentCardRatio = 10
 
-	return json.Unmarshal(raw, &value) == nil && value > 1
+// learnCardUnit decides from a virtual_sdcard reading whether the machine
+// reports its progress in percent. A figure above one is a percent, since a
+// fraction never passes one. Below that, a figure far above the share of the
+// file already read is a percent too, which settles it from the first reading
+// of a print instead of after its first 1%. Once a percent, always: the unit
+// is the firmware's, not the print's.
+func (p *prints) learnCardUnit(card map[string]json.RawMessage) {
+	_ = json.Unmarshal(card["file_position"], &p.cardPosition)
+	_ = json.Unmarshal(card["file_size"], &p.cardSize)
+
+	if p.percentCard {
+		return
+	}
+
+	var progress float64
+	if json.Unmarshal(card["progress"], &progress) != nil {
+		return
+	}
+
+	read := 0.0
+	if p.cardSize > 0 {
+		read = p.cardPosition / p.cardSize
+	}
+
+	p.percentCard = progress > 1 || (read > 0 && progress > read*percentCardRatio)
 }
 
 // progressAsFraction reads a progress from either object as Klipper's
@@ -225,23 +253,6 @@ func progressAsFraction(raw json.RawMessage) json.RawMessage {
 	}
 
 	return json.RawMessage(strconv.FormatFloat(max(value, 0), 'f', -1, 64))
-}
-
-// crealityCardFields are virtual_sdcard fields only Creality's Klipper reports.
-// Any of them in a reading marks the machine as one.
-//
-//nolint:gochecknoglobals // a fixed list, read-only after init.
-var crealityCardFields = []string{"cur_print_data", "first_layer_stop", "work_phase"}
-
-// crealityCard reports whether a virtual_sdcard reading is Creality's.
-func crealityCard(card map[string]json.RawMessage) bool {
-	for _, field := range crealityCardFields {
-		if _, held := card[field]; held {
-			return true
-		}
-	}
-
-	return false
 }
 
 // percentAsFraction reads a progress the machine reported in percent as

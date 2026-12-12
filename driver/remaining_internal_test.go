@@ -314,3 +314,45 @@ func TestANewPrintClearsTheLastOutcomeAndProgress(t *testing.T) {
 	assert.True(t, cleared[jobOutcomePath])
 	assert.True(t, cleared[jobProgressPath])
 }
+
+// Other Creality machines (a K1, for one) report virtual_sdcard.progress as
+// Klipper's fraction, with Creality's own fields beside it. They keep stock
+// Klipper's reading: display_status first.
+func TestACrealityMachineWithAFractionCardKeepsDisplayStatus(t *testing.T) {
+	t.Parallel()
+
+	held := &reader{}
+	patches := held.patchesFrom(reading(printingFrame(`, "display_status": {"progress": 0.3},`+
+		` "virtual_sdcard": {"progress": 0.31, "file_position": 3100, "file_size": 10000,`+
+		` "work_phase": "dispatch", "first_layer_stop": false}`), t), 0, time.Unix(0, 0))
+	assert.Equal(t, "30", progressIn(patches))
+
+	patches = held.patchesFrom(reading(`{"virtual_sdcard": {"progress": 0.32, "file_position": 3200}}`, t),
+		0, time.Unix(0, 0))
+	assert.Empty(t, progressIn(patches), "virtual_sdcard does not stand in for display_status")
+}
+
+// A percent card is known before its progress passes 1: half a percent of the
+// estimate is far more than the share of the file a fraction would be.
+func TestAPercentCardIsKnownInTheFirstPercent(t *testing.T) {
+	t.Parallel()
+
+	held := &reader{}
+	patches := held.patchesFrom(reading(printingFrame(`, "display_status": {"progress": 0.5},`+
+		` "virtual_sdcard": {"progress": 0.5, "file_position": 40000, "file_size": 10000000}`), t),
+		0, time.Unix(0, 0))
+	assert.Equal(t, "0.5", progressIn(patches))
+}
+
+// At the very start of a print nothing tells the two apart, and the machine is
+// read as stock Klipper until something does.
+func TestACardAtTheStartOfAPrintIsNotYetAPercent(t *testing.T) {
+	t.Parallel()
+
+	held := &reader{}
+	patches := held.patchesFrom(reading(printingFrame(`, "display_status": {"progress": 0},`+
+		` "virtual_sdcard": {"progress": 0, "file_position": 0, "file_size": 10000000}`), t),
+		0, time.Unix(0, 0))
+	assert.Equal(t, "0", progressIn(patches))
+	assert.False(t, held.prints.percentCard)
+}
