@@ -7,6 +7,12 @@ Write the entry in the same change as the code. One bullet per behaviour a
 person outside this repository can observe: a route, a setting, a screen, a
 refusal. Name the route and the setting key, never a function or a file.
 
+## 0.1.0-beta6 - 2026-12-12
+
+### Fixed
+
+- Moonraker: a printer that reports `display_status.progress` in percent (a SPARKX i8 did) no longer shows progress 100 times too high, such as 3,483%, or a remaining time of 0. Progress above 1 from either `display_status` or `virtual_sdcard` is read as a percent, and progress always stays between 0% and 100%.
+
 ## 0.1.0-beta5 - 2026-12-12
 
 ### Fixed

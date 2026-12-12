@@ -172,23 +172,31 @@ func (p *prints) progressReading(objects map[string]map[string]json.RawMessage) 
 	if raw := objects[objectDisplayStatus]["progress"]; len(raw) > 0 {
 		p.displayProgress = true
 
-		return raw
+		return progressAsFraction(raw)
 	}
 
 	if p.displayProgress {
 		return nil
 	}
 
-	raw := card["progress"]
+	return progressAsFraction(card["progress"])
+}
 
-	// A fraction never passes one, so a figure that does is a percent from a
-	// Klipper fork this driver did not recognise.
-	var fraction float64
-	if json.Unmarshal(raw, &fraction) == nil && fraction > 1 {
+// progressAsFraction reads a progress from either object as Klipper's
+// fraction, held between zero and one. A fraction never passes one, so a
+// figure that does is a percent from a Klipper fork this driver did not
+// recognise, and is read as one. Anything but a number is no reading.
+func progressAsFraction(raw json.RawMessage) json.RawMessage {
+	var value float64
+	if len(raw) == 0 || json.Unmarshal(raw, &value) != nil {
+		return nil
+	}
+
+	if value > 1 {
 		return percentAsFraction(raw)
 	}
 
-	return raw
+	return json.RawMessage(strconv.FormatFloat(max(value, 0), 'f', -1, 64))
 }
 
 // crealityCardFields are virtual_sdcard fields only Creality's Klipper reports.
