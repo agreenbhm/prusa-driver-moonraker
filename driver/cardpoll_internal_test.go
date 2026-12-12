@@ -94,12 +94,14 @@ func TestACrealityCardThatNeverReportsIsAskedAgain(t *testing.T) {
 	t.Cleanup(func() { _ = host.Close() })
 
 	session := connectPolling(t, host)
-	awaitPaths(t, session, map[string]string{jobProgressPath: "44.23", jobTimeRemainingPath: "11049"})
+	// The estimate less the time printed, as the printer's own app shows it.
+	awaitPaths(t, session, map[string]string{jobProgressPath: "44.23", jobTimeRemainingPath: "11238"})
 
 	host.Set(map[string]map[string]any{
+		"print_stats":    {"print_duration": 12000.0},
 		"virtual_sdcard": {"progress": 60.5, "time_remaining": 6960.4, "file_position": 4_500_000},
 	})
-	awaitPaths(t, session, map[string]string{jobProgressPath: "60.5", jobTimeRemainingPath: "6960"})
+	awaitPaths(t, session, map[string]string{jobProgressPath: "60.5", jobTimeRemainingPath: "8000"})
 }
 
 // A machine whose display_status and virtual_sdcard are Klipper's own is
@@ -174,8 +176,8 @@ func TestAnIdleMachineIsNotAskedForItsProgress(t *testing.T) {
 }
 
 // A Creality machine that reports Klipper's fraction keeps display_status for
-// its progress, and the time left its virtual_sdcard reports.
-func TestAFractionCrealityTakesItsOwnTimeLeft(t *testing.T) {
+// its progress, and its time left is the estimate less the time printed.
+func TestAFractionCrealityCountsDownTheEstimate(t *testing.T) {
 	t.Parallel()
 
 	status := moonrakersim.DefaultStatus()
@@ -193,8 +195,8 @@ func TestAFractionCrealityTakesItsOwnTimeLeft(t *testing.T) {
 	t.Cleanup(func() { _ = host.Close() })
 
 	session := connectPolling(t, host)
-	awaitPaths(t, session, map[string]string{jobProgressPath: "30", jobTimeRemainingPath: "1500"})
+	awaitPaths(t, session, map[string]string{jobProgressPath: "30", jobTimeRemainingPath: "400"})
 
-	host.Set(map[string]map[string]any{"virtual_sdcard": {"time_remaining": 1400.0}})
-	awaitPaths(t, session, map[string]string{jobTimeRemainingPath: "1400"})
+	host.Set(map[string]map[string]any{"print_stats": {"print_duration": 700.0}})
+	awaitPaths(t, session, map[string]string{jobTimeRemainingPath: "300"})
 }

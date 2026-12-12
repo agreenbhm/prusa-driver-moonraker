@@ -278,9 +278,16 @@ func (p *prints) printing() bool { return p.id != "" }
 const minExtrapolated = 0.01
 
 // appendRemaining writes how long the print has left, in whole seconds, when it
-// changes. A machine whose virtual_sdcard reports its own time left is taken
-// at its word, because that is the figure its screen and Klipper's front ends
-// show. Otherwise it is the slicer's estimate scaled by how much is left to
+// changes.
+//
+// A Creality machine, known by the time_remaining its virtual_sdcard reports,
+// shows the slicer's estimate less the time printed on its own screen and in
+// Creality's app, so that is what is written for it: on a SparkX i8 that
+// figure matched the app at 70% (1h 22m) and at 81% (45m), where its
+// virtual_sdcard.time_remaining, the estimate scaled by progress, read
+// 1h 2m. Without the estimate, that time_remaining stands in.
+//
+// Any other machine gets the slicer's estimate scaled by how much is left to
 // print.
 // display_status.progress is the slicer's own M73 figure, so it follows the
 // estimate's time weighting. Without a progress reading the estimate less the
@@ -306,6 +313,8 @@ func (p *prints) appendRemaining(
 	var left float64
 
 	switch {
+	case p.cardRemainingKnown && p.estimate > 0 && p.estimateFile == p.file && p.durationKnown:
+		left = p.estimate - p.duration
 	case p.cardRemainingKnown && p.cardRemaining > 0:
 		left = p.cardRemaining
 	case p.estimateFile != p.file:

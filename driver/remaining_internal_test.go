@@ -269,6 +269,34 @@ const crealityOpening = `{"print_stats": {"state": "printing", "filename": "brac
 	` "file_size": 12103463, "first_layer_stop": false, "work_phase": "dispatch",` +
 	` "cur_print_data": {"status": "in_progress"}}}`
 
+// The SparkX i8 at 81%, as Drew's server logged it, with the 5h30m11s file's
+// estimate: the printer's app showed 45m, the estimate less the time printed,
+// where virtual_sdcard.time_remaining read 3767.
+func TestACrealityMachineCountsDownTheEstimate(t *testing.T) {
+	t.Parallel()
+
+	held := readerWithEstimate(19811)
+	patches := held.patchesFrom(reading(printingFrame(`, "display_status": {"progress": 0.49},`+
+		` "virtual_sdcard": {"progress": 80.9828267730049, "time_remaining": 3767.492188}`), t),
+		0, time.Unix(0, 0))
+	// printingFrame prints 400 s.
+	assert.Equal(t, "19411", remainingIn(patches))
+
+	patches = held.patchesFrom(reading(`{"print_stats": {"print_duration": 17064.543313429003}}`, t),
+		0, time.Unix(0, 0))
+	assert.Equal(t, "2746", remainingIn(patches))
+}
+
+// Without the file's estimate, Creality's own time_remaining stands in.
+func TestACrealityMachineWithoutAnEstimateTakesItsTimeRemaining(t *testing.T) {
+	t.Parallel()
+
+	held := readerWithEstimate(0)
+	patches := held.patchesFrom(reading(printingFrame(
+		`, "virtual_sdcard": {"progress": 80.98, "time_remaining": 3767.49}`), t), 0, time.Unix(0, 0))
+	assert.Equal(t, "3767", remainingIn(patches))
+}
+
 func TestACrealityMachineReportsItsOwnProgress(t *testing.T) {
 	t.Parallel()
 
