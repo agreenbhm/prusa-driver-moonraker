@@ -31,8 +31,16 @@ multi="v0.9.0 v0.10.0"
 assert_eq "0.10.0 moves 0.10, 0 and latest, numerically" "0.10 0 latest" "$(tags_for "$multi" 0.10.0)"
 assert_eq "0.9.0 moves 0.9 only, 0.10.0 is higher in 0" "0.9" "$(tags_for "$multi" 0.9.0)"
 
-assert_eq "a prerelease moves nothing" "" "$(tags_for "v1.0.0-rc.1" 2.0.0-rc.1)"
-assert_eq "prerelease tags in the set are ignored" "1.5 1 latest" "$(tags_for "v1.4.0 v2.0.0-rc.1" 1.5.0)"
+assert_eq "the highest prerelease moves latest only" "latest" "$(tags_for "v1.0.0-rc.1" 2.0.0-rc.1)"
+assert_eq "a prerelease below a stable release moves nothing" "" "$(tags_for "v2.0.0" 2.0.0-rc.1)"
+assert_eq "a prerelease below a higher prerelease moves nothing" "" "$(tags_for "v2.0.0-rc.2" 2.0.0-rc.1)"
+assert_eq "prerelease labels compare as versions" "latest" \
+	"$(tags_for "v0.1.0-beta.3.b1 v0.1.0-beta3 v0.1.0-beta9" 0.1.0-beta10)"
+assert_eq "the fork's beta5 moves latest" "latest" \
+	"$(tags_for "v0.1.0-beta.3.b1 v0.1.0-beta3 v0.1.0-beta4" 0.1.0-beta5)"
+assert_eq "a stable release beats its own prereleases" "0.1 0 latest" "$(tags_for "v0.1.0-beta5" 0.1.0)"
+assert_eq "prerelease tags do not hold back X.Y or X" "1.5 1" "$(tags_for "v1.4.0 v2.0.0-rc.1" 1.5.0)"
+assert_eq "a higher prerelease holds back latest" "1.5 1" "$(tags_for "v1.4.0 v2.0.0-rc.1" 1.5.0)"
 assert_eq "an empty TAGS counts the version itself" "0.1 0 latest" "$(tags_for "" 0.1.0)"
 assert_eq "garbage tags in the set are ignored" "1.0 1 latest" "$(tags_for "foo v1.0 v1.0.0+x nightly" 1.0.0)"
 

@@ -20,7 +20,7 @@ on:
         required: true
         type: string
       move-tags:
-        description: Also move X.Y, X and latest, where this release is the highest of its scope
+        description: Also move X.Y, X and latest, where this release is the highest of its scope (latest counts prereleases)
         required: false
         default: true
         type: boolean
@@ -31,7 +31,7 @@ on:
         required: true
         type: string
       move-tags:
-        description: Also move X.Y, X and latest, where this release is the highest of its scope
+        description: Also move X.Y, X and latest, where this release is the highest of its scope (latest counts prereleases)
         required: false
         default: false
         type: boolean
@@ -70,6 +70,12 @@ jobs:
           sh scripts/verify-release.sh version "$version" >> "$GITHUB_OUTPUT"
           # GitHub keeps the owner's capitals, and a registry refuses an image name with one.
           echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+
+      # Which floating tags a release may move is the triggering ref's rule, not the
+      # release's: a release rebuilt by hand moves its tags by today's rule. Kept
+      # aside, since checking out the release replaces the workspace.
+      - name: Keep the floating-tag rule
+        run: cp scripts/floating-tags.sh "$RUNNER_TEMP/floating-tags.sh"
 
       - name: Check the release exists
         env:
@@ -177,8 +183,8 @@ jobs:
         run: cosign sign --yes "$IMAGE@$DIGEST"
 
       # Last, so a failure above moves no floating tag. The tags come from the API,
-      # which needs no git credentials, and scripts/floating-tags.sh decides which
-      # ones this release may move.
+      # which needs no git credentials, and the triggering ref's
+      # scripts/floating-tags.sh decides which ones this release may move.
       - name: Move the floating tags
         if: inputs.move-tags
         env:
@@ -191,6 +197,6 @@ jobs:
           set -eu
           TAGS=$(gh api "repos/${GH_REPO}/tags" --paginate --jq '.[].name')
           export TAGS
-          for tag in $(sh scripts/floating-tags.sh "$VERSION"); do
+          for tag in $(sh "$RUNNER_TEMP/floating-tags.sh" "$VERSION"); do
             docker buildx imagetools create --tag "${IMAGE}:${tag}" "${IMAGE}@${DIGEST}"
           done
