@@ -175,8 +175,9 @@ func TestAnIdleMachineIsNotAskedForItsProgress(t *testing.T) {
 	require.Len(t, host.Requests("printer.objects.query"), asked, "an idle machine is not asked again")
 }
 
-// A Creality machine that reports Klipper's fraction keeps display_status for
-// its progress, and its time left is the estimate less the time printed.
+// A Creality machine that reports Klipper's fraction, as a K2 Plus does, takes
+// its progress from virtual_sdcard, as its screen does, and its time left is
+// the estimate less the time printed.
 func TestAFractionCrealityCountsDownTheEstimate(t *testing.T) {
 	t.Parallel()
 
@@ -195,7 +196,7 @@ func TestAFractionCrealityCountsDownTheEstimate(t *testing.T) {
 	t.Cleanup(func() { _ = host.Close() })
 
 	session := connectPolling(t, host)
-	awaitPaths(t, session, map[string]string{jobProgressPath: "30", jobTimeRemainingPath: "400"})
+	awaitPaths(t, session, map[string]string{jobProgressPath: "31", jobTimeRemainingPath: "400"})
 
 	host.Set(map[string]map[string]any{"print_stats": {"print_duration": 700.0}})
 	awaitPaths(t, session, map[string]string{jobTimeRemainingPath: "300"})

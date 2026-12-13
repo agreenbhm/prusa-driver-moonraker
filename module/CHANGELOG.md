@@ -7,11 +7,17 @@ Write the entry in the same change as the code. One bullet per behaviour a
 person outside this repository can observe: a route, a setting, a screen, a
 refusal. Name the route and the setting key, never a function or a file.
 
-## 0.1.0-beta10 - unreleased
+## 0.1.0-beta11 - unreleased
 
 ### Added
 
 - A driver module, `moonraker-driver-module_<version>.tar.gz` on each release: the driver in a process of its own with the Moonraker page, which a stock Prusa Connect 0.1.0-beta.3 or later installs through `POST /api/v1/modules` or `prusa-connect module add`, and updates by installing a newer one, with no rebuild of the server. It is declared as `driver:moonraker`, so printers keep the connector name `moonraker`. It counts its own versions, starting at 0.1.0, because the server refuses a prerelease version from a module's process. The server lists every command the driver supports for each of its printers, and a print the server is still sending is lost if the driver process stops.
+
+## 0.1.0-beta10 - 2026-12-13
+
+### Fixed
+
+- Moonraker: a Creality printer (one whose `virtual_sdcard` reports fields stock Klipper's does not, such as `cur_print_data`) shows the same progress as its own screen: `virtual_sdcard.progress`, in percent or as a fraction. A K2 Plus read 4% in Connect (`display_status.progress`, the slicer's M73) where its screen showed 8%. Its remaining time is the slicer's estimate less `print_stats.print_duration`, as beta9 did for printers reporting `time_remaining`. Other printers are unchanged.
 
 ## 0.1.0-beta9 - 2026-12-12
 

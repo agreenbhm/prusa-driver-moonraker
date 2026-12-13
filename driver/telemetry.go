@@ -137,6 +137,10 @@ type prints struct {
 	// the printer's screen shows.
 	cardRemaining      float64
 	cardRemainingKnown bool
+	// vendorCard is true once a virtual_sdcard reading has carried a field
+	// stock Klipper's does not, as Creality's do. It is the machine's, not
+	// the print's, so a new print keeps it.
+	vendorCard bool
 	// source is the figure progress was last read from, one of the
 	// progressFrom names, empty until a reading carries one.
 	source string
@@ -168,14 +172,19 @@ func (p *prints) wantEstimate() (string, bool) {
 // fraction, or nil when the reading carries neither progress figure.
 //
 // display_status.progress is stock Klipper's figure: the slicer's M73, or
-// the share of the file read when M73 is stale. Some Creality machines (the
-// SparkX i8) report virtual_sdcard.progress as a percent of the slicer's
-// estimate, the figure the printer's own screen shows, and leave
-// display_status behind it; that percent wins. Neither unit is fixed on such
-// a machine: the SparkX i8 has reported display_status at 0.24 with
-// virtual_sdcard at 44.2, and later in a print display_status at 70.3 with
-// virtual_sdcard at 0.703. So each figure's unit is read from the figure
-// every time, never learned once.
+// the share of the file read when M73 is stale. A machine whose
+// virtual_sdcard reports fields stock Klipper's does not (every Creality
+// seen so far) shows virtual_sdcard.progress on its own screen instead, and
+// leaves display_status apart from it, so that figure is followed on such a
+// machine. A SparkX i8 reports it as a percent of the slicer's estimate; a
+// K2 Plus reports it as Klipper's fraction, the share of the file read, and
+// showed 8% on its screen with display_status at 0.04. A virtual_sdcard
+// percent wins on any machine.
+//
+// Neither unit is fixed on such a machine: the SparkX i8 has reported
+// display_status at 0.24 with virtual_sdcard at 44.2, and later in a print
+// display_status at 70.3 with virtual_sdcard at 0.703. So each figure's unit
+// is read from the figure every time, never learned once.
 func (p *prints) progressReading(objects map[string]map[string]json.RawMessage) json.RawMessage {
 	card, display := objects[objectVirtualSDCard], objects[objectDisplayStatus]
 	p.noteCard(card)
@@ -195,6 +204,14 @@ func (p *prints) progressReading(objects map[string]map[string]json.RawMessage) 
 		p.source = progressFromPercentCard
 
 		return fraction(p.card / percent)
+	case p.cardKnown && p.vendorCard:
+		if !heardCard {
+			return nil
+		}
+
+		p.source = progressFromVendorCard
+
+		return fraction(p.card)
 	case p.displayKnown:
 		if !heardDisplay {
 			return nil
@@ -216,6 +233,7 @@ func (p *prints) progressReading(objects map[string]map[string]json.RawMessage) 
 // machine's progress follows.
 const (
 	progressFromPercentCard = "virtual_sdcard.progress, in percent"
+	progressFromVendorCard  = "virtual_sdcard.progress, as the printer's own screen does"
 	progressFromDisplay     = "display_status.progress"
 	progressFromCard        = "virtual_sdcard.progress"
 )
@@ -226,9 +244,20 @@ const (
 // times it, give or take how far time and bytes part company.
 const percentCardRatio = 10
 
+// stockCardFields are the fields stock Klipper's virtual_sdcard reports.
+// Moonraker sends a field only when it changes, so a reading may carry fewer;
+// one that carries any other is a vendor's.
+var stockCardFields = []string{"file_path", "progress", "is_active", "file_position", "file_size"}
+
 // noteCard keeps the file position, size and time left of a virtual_sdcard
-// reading.
+// reading, and whether the machine's virtual_sdcard is a vendor's.
 func (p *prints) noteCard(card map[string]json.RawMessage) {
+	for field := range card {
+		if !slices.Contains(stockCardFields, field) {
+			p.vendorCard = true
+		}
+	}
+
 	_ = json.Unmarshal(card["file_position"], &p.cardPosition)
 	_ = json.Unmarshal(card["file_size"], &p.cardSize)
 
@@ -280,12 +309,14 @@ const minExtrapolated = 0.01
 // appendRemaining writes how long the print has left, in whole seconds, when it
 // changes.
 //
-// A Creality machine, known by the time_remaining its virtual_sdcard reports,
-// shows the slicer's estimate less the time printed on its own screen and in
-// Creality's app, so that is what is written for it: on a SparkX i8 that
-// figure matched the app at 70% (1h 22m) and at 81% (45m), where its
-// virtual_sdcard.time_remaining, the estimate scaled by progress, read
-// 1h 2m. Without the estimate, that time_remaining stands in.
+// A Creality machine, known by the fields its virtual_sdcard reports beside
+// stock Klipper's, shows the slicer's estimate less the time printed on its
+// own screen and in Creality's app, so that is what is written for it: on a
+// SparkX i8 that figure matched the app at 70% (1h 22m) and at 81% (45m),
+// where its virtual_sdcard.time_remaining, the estimate scaled by progress,
+// read 1h 2m. It also keeps the time left of a K2 Plus off the share of the
+// file read, which its progress follows. Without the estimate, Creality's
+// own time_remaining stands in where the machine reports one.
 //
 // Any other machine gets the slicer's estimate scaled by how much is left to
 // print.
@@ -313,7 +344,7 @@ func (p *prints) appendRemaining(
 	var left float64
 
 	switch {
-	case p.cardRemainingKnown && p.estimate > 0 && p.estimateFile == p.file && p.durationKnown:
+	case p.vendorCard && p.estimate > 0 && p.estimateFile == p.file && p.durationKnown:
 		left = p.estimate - p.duration
 	case p.cardRemainingKnown && p.cardRemaining > 0:
 		left = p.cardRemaining
