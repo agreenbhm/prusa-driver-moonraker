@@ -303,8 +303,8 @@ func TestACrealityMachineReportsItsOwnProgress(t *testing.T) {
 	held := readerWithEstimate(20107)
 	patches := held.patchesFrom(reading(crealityOpening, t), 11620.17, time.Unix(0, 0))
 	assert.Equal(t, "34.4", progressIn(patches))
-	// The printer's own time_remaining read 13190.5 at the same moment.
-	assert.Equal(t, "13191", remainingIn(patches))
+	// The estimate less the 7695.9 s printed, as Creality's app counts down.
+	assert.Equal(t, "12411", remainingIn(patches))
 
 	patches = held.patchesFrom(reading(`{"virtual_sdcard": {"progress": 35.0}}`, t), 11630, time.Unix(0, 0))
 	assert.Equal(t, "35", progressIn(patches), "a later frame carries only the changed field")
@@ -343,16 +343,56 @@ func TestANewPrintClearsTheLastOutcomeAndProgress(t *testing.T) {
 	assert.True(t, cleared[jobProgressPath])
 }
 
-// Other Creality machines (a K1, for one) report virtual_sdcard.progress as
-// Klipper's fraction, with Creality's own fields beside it. They keep stock
-// Klipper's reading: display_status first.
-func TestACrealityMachineWithAFractionCardKeepsDisplayStatus(t *testing.T) {
+// A K2 Plus reports virtual_sdcard.progress as Klipper's fraction, the share
+// of the file read, beside Creality's own fields, and shows that figure on its
+// screen: 8% where display_status read 0.04, as Drew's machine answered
+// mid-print. Its progress follows virtual_sdcard, not display_status.
+func TestAK2PlusFollowsItsVirtualSDCardFraction(t *testing.T) {
+	t.Parallel()
+
+	held := &reader{}
+	patches := held.patchesFrom(reading(printingFrame(`, "display_status": {"progress": 0.04},`+
+		` "virtual_sdcard": {"progress": 0.08827407729381903, "file_position": 1363513,`+
+		` "file_size": 15446358, "is_active": true, "first_layer_stop": false, "layer": 12,`+
+		` "layer_count": 300, "cur_print_data": {}}`), t), 0, time.Unix(0, 0))
+	assert.Equal(t, "8.83", progressIn(patches))
+
+	patches = held.patchesFrom(reading(`{"display_status": {"progress": 0.05}}`, t), 0, time.Unix(0, 0))
+	assert.Empty(t, progressIn(patches), "display_status is not read on a Creality machine")
+
+	patches = held.patchesFrom(reading(`{"virtual_sdcard": {"progress": 0.1, "file_position": 1544636}}`, t),
+		0, time.Unix(0, 0))
+	assert.Equal(t, "10", progressIn(patches))
+}
+
+// A K2 Plus connected while idle is known as a Creality machine from its
+// opening reading, and stays one through the print that starts later, whose
+// updates carry only what changed.
+func TestAK2PlusIsKnownFromItsIdleOpeningReading(t *testing.T) {
+	t.Parallel()
+
+	held := &reader{}
+	held.patchesFrom(reading(`{"print_stats": {"state": "standby", "filename": ""},`+
+		` "display_status": {"progress": 0}, "virtual_sdcard": {"progress": 0.0025, "file_position": 0,`+
+		` "file_size": 0, "is_active": false, "run_dis": 0, "klipper_capture": false}}`, t), 0, time.Unix(0, 0))
+
+	held.patchesFrom(reading(printingFrame(""), t), 0, time.Unix(0, 0))
+
+	patches := held.patchesFrom(reading(`{"display_status": {"progress": 0.04},`+
+		` "virtual_sdcard": {"progress": 0.088, "file_position": 1359000, "file_size": 15446358}}`, t),
+		0, time.Unix(0, 0))
+	assert.Equal(t, "8.8", progressIn(patches))
+}
+
+// Stock Klipper's virtual_sdcard carries no field beyond its own, and its
+// progress keeps display_status first.
+func TestAStockMachineWithAFractionCardKeepsDisplayStatus(t *testing.T) {
 	t.Parallel()
 
 	held := &reader{}
 	patches := held.patchesFrom(reading(printingFrame(`, "display_status": {"progress": 0.3},`+
 		` "virtual_sdcard": {"progress": 0.31, "file_position": 3100, "file_size": 10000,`+
-		` "work_phase": "dispatch", "first_layer_stop": false}`), t), 0, time.Unix(0, 0))
+		` "file_path": "/gcodes/part.gcode", "is_active": true}`), t), 0, time.Unix(0, 0))
 	assert.Equal(t, "30", progressIn(patches))
 
 	patches = held.patchesFrom(reading(`{"virtual_sdcard": {"progress": 0.32, "file_position": 3200}}`, t),
