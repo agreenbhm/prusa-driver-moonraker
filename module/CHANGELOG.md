@@ -7,6 +7,12 @@ Write the entry in the same change as the code. One bullet per behaviour a
 person outside this repository can observe: a route, a setting, a screen, a
 refusal. Name the route and the setting key, never a function or a file.
 
+## 0.1.0-beta10 - 2026-12-13
+
+### Fixed
+
+- Moonraker: a Creality printer (one whose `virtual_sdcard` reports fields stock Klipper's does not, such as `cur_print_data`) shows the same progress as its own screen: `virtual_sdcard.progress`, in percent or as a fraction. A K2 Plus read 4% in Connect (`display_status.progress`, the slicer's M73) where its screen showed 8%. Its remaining time is the slicer's estimate less `print_stats.print_duration`, as beta9 did for printers reporting `time_remaining`. Other printers are unchanged.
+
 ## 0.1.0-beta9 - 2026-12-12
 
 ### Fixed
