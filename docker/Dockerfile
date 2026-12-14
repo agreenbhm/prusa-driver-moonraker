@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# upstream-sha256: f47d4cb2b923e53cf2b90d5b979972de6c42339244e298d107907042d5ca14f1
+# upstream-sha256: e5ee7ba1ce492ebb9286b7af851c9a64c5d92fd3621ad1b01d9498106fc884f4
 # The Prusa Connect server with the Moonraker driver. This is a maintained copy of
 # the core's docker/server/Dockerfile. Its context is the repository root, so
 # the core is read from prusa-connect/. scripts/check-dockerfile-sync.sh keeps
@@ -9,7 +9,7 @@
 # Build:  docker buildx build --load -f docker/Dockerfile -t moonraker-server .
 # Go toolchain version, kept in step with the `go` directive in go.mod.
 # `scripts/check-go-version.sh` enforces it.
-ARG GO_VERSION=1.26.12
+ARG GO_VERSION=1.27.5
 
 # The component library and the client SDK, built once for the two stages
 # below: the core's own application and the bundled extensions both read them
@@ -125,7 +125,7 @@ RUN mkdir -p /ui/prusa-connect && cp -a /app/packages /ui/prusa-connect/packages
 COPY module /ui/module
 RUN cd /ui/module/ui && pnpm install --frozen-lockfile && pnpm run build && test -f dist/ui/index.js
 
-FROM --platform=$BUILDPLATFORM golang:${GO_VERSION}-trixie@sha256:a4e5273a163a48d467ecdf092c9c56e64c3c5d239912fd283b6185c7876da915 AS builder
+FROM --platform=$BUILDPLATFORM golang:${GO_VERSION}-trixie@sha256:523e75d7317f946a01ec5c2be132f9b54a7440a23c82cc1c05410652921e8001 AS builder
 
 # No apt step. The image built with a C toolchain and the SQLite headers while
 # a cgo-only driver was linked. Nothing reaches that driver now, so the build is
