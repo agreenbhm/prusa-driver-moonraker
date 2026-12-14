@@ -7,6 +7,12 @@ Write the entry in the same change as the code. One bullet per behaviour a
 person outside this repository can observe: a route, a setting, a screen, a
 refusal. Name the route and the setting key, never a function or a file.
 
+## 0.1.0-beta11 - unreleased
+
+### Changed
+
+- Moonraker: built and tested against Prusa Connect v0.1.0-beta.4, up from v0.1.0-beta.3, and with Go 1.27.5, the toolchain beta.4 requires. The image follows beta.4's own server image.
+
 ## 0.1.0-beta10 - 2026-12-13
 
 ### Fixed
