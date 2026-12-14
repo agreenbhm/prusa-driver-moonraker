@@ -25,7 +25,7 @@ kind: driver
 # module counts its releases apart from the driver's 0.1.0-betaN tags. Raise it
 # for every release of the module, so each install names a new release.
 # scripts/check-versions.sh holds it to that form.
-version: 0.1.0
+version: 0.1.1
 # The licence this module is released under. The marketplace shows it and
 # refuses a release without one. An SPDX identifier is the usual form.
 license: OCL v1.1 + Micro v1 + NoSaaS v1 + SWAtt v1

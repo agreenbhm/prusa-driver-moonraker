@@ -56,17 +56,29 @@ Back up before you upgrade. This is not an official Prusa release, so Prusa Conn
 
 The driver also ships as a driver module: the driver runs in a process of its own, which an unmodified Prusa Connect server (0.1.0-beta.3 or later, such as the `ghcr.io/prusa3d/prusa-connect` image) launches and talks to. You update the driver by installing a newer module, without rebuilding or replacing the server. Each release attaches it as `moonraker-driver-module_<version>.tar.gz`, and `make module` builds the same archive locally.
 
-Install it with the server's API, which takes effect at once. Use the archive's URL and its SHA-256 from the release's `SHA256SUMS`:
+Install it with the server's API, which takes effect at once. From 0.1.0-beta.4 the server installs through its API only a release its own catalogue lists, so first add a row for it to `index.json` in the server's modules directory (`core.modules`, `config/config.d/modules` by default). Use the archive's URL and its SHA-256 from the release's `SHA256SUMS`; a local path to the `.tar.gz` works too:
+
+```json
+{"modules": [{
+  "module": "github.com/agreenbhm/prusa-driver-moonraker",
+  "version": "<version>",
+  "kind": "driver",
+  "source": "https://github.com/agreenbhm/prusa-driver-moonraker/releases/download/<tag>/moonraker-driver-module_<version>.tar.gz",
+  "sha256": "<sha256>"
+}]}
+```
+
+Then install the version the row names. The server takes the address and digest from the row:
 
 ```sh
 curl -X POST http://<server>:8080/api/v1/modules -H 'Content-Type: application/json' -d '{
   "module": "github.com/agreenbhm/prusa-driver-moonraker",
   "version": "<version>",
-  "from": "https://github.com/agreenbhm/prusa-driver-moonraker/releases/download/<tag>/moonraker-driver-module_<version>.tar.gz",
-  "sha256": "<sha256>",
   "approve": true
 }'
 ```
+
+On 0.1.0-beta.3 the row is not needed, and the body carries `from` and `sha256` instead.
 
 Add `Authorization` the way your server asks for it. On the server's own host you can install from a file instead, then restart the server:
 
@@ -75,7 +87,7 @@ prusa-connect module add github.com/agreenbhm/prusa-driver-moonraker@<version> \
   -from moonraker-driver-module_<version>.tar.gz -approve
 ```
 
-To update, install the newer version the same way. The server swaps the driver process once its printers stop printing. The Moonraker page and adding printers work as below.
+To update, install the newer version the same way, with a new row in `index.json` for the API. From 0.1.0-beta.4 the API refuses an older version than the one installed unless the body sets `"allow_downgrade": true`. The server swaps the driver process once its printers stop printing. The Moonraker page and adding printers work as below.
 
 The module counts its own versions (`0.1.0`, `0.1.1`, …) in `module/driver.yaml`, apart from the driver's `-betaN` tags, because the server refuses a prerelease version from a module's process. Raise it for every module release.
 

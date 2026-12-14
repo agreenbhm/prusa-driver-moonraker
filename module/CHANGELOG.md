@@ -11,7 +11,7 @@ refusal. Name the route and the setting key, never a function or a file.
 
 ### Added
 
-- A driver module, `moonraker-driver-module_<version>.tar.gz` on each release: the driver in a process of its own with the Moonraker page, which a stock Prusa Connect 0.1.0-beta.4 installs through `POST /api/v1/modules` or `prusa-connect module add`, and updates by installing a newer one, with no rebuild of the server. It is declared as `driver:moonraker`, so printers keep the connector name `moonraker`. It counts its own versions, starting at 0.1.0, because the server refuses a prerelease version from a module's process. The server lists every command the driver supports for each of its printers, and a print the server is still sending is lost if the driver process stops.
+- A driver module, `moonraker-driver-module_<version>.tar.gz` on each release: the driver in a process of its own with the Moonraker page, which a stock Prusa Connect 0.1.0-beta.3 or later installs through `POST /api/v1/modules` or `prusa-connect module add`, and updates by installing a newer one, with no rebuild of the server. It is declared as `driver:moonraker`, so printers keep the connector name `moonraker`. It counts its own versions, starting at 0.1.0, because the server refuses a prerelease version from a module's process. The server lists every command the driver supports for each of its printers, and a print the server is still sending is lost if the driver process stops.
 
 ## 0.1.0-beta11 - 2026-12-14
 
